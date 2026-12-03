@@ -56,6 +56,8 @@ export default function Historico() {
                 PDF do checklist
               </a>
             )}
+            {admin && <Link className="botao botao-pequeno" to={`/checklists/${item.id}/editar`}>Corrigir</Link>}
+            {item.editado_em && <span className="suave pequeno"> corrigido em {diaBR(item.editado_em)}</span>}
           </li>
         ) : (
           <li key={`o${item.id}`} className="cartao">

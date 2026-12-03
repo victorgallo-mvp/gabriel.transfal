@@ -12,6 +12,7 @@ import OrdemNova from './paginas/OrdemNova.jsx';
 import OrdemDetalhe from './paginas/OrdemDetalhe.jsx';
 import Relatorios from './paginas/Relatorios.jsx';
 import Frota from './paginas/Frota.jsx';
+import ChecklistEditar from './paginas/ChecklistEditar.jsx';
 import Envios from './paginas/Envios.jsx';
 
 const Icone = ({ d }) => (
@@ -101,6 +102,7 @@ export default function App() {
           <Route path="vistoria/:id" element={<VistoriaFluxo />} />
           <Route path="os/nova" element={<OrdemNova />} />
           <Route path="frota" element={<Frota />} />
+          <Route path="checklists/:id/editar" element={<ChecklistEditar />} />
           <Route path="envios" element={<Envios />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -237,3 +237,53 @@ test('relatórios são gerados sob demanda para o viewer', async () => {
   await writeFile(process.env.SAIDA_PDF_TESTE || '/dev/null', individual.corpo);
   await writeFile(process.env.SAIDA_RESUMO_TESTE || '/dev/null', pdf.corpo);
 });
+
+test('admin corrige checklist enviado; viewer não; OS acompanha a situação', async () => {
+  await pool.query(`INSERT INTO cavalos (frota, placa) VALUES (9003, 'CCC3C33')`);
+  const id = await idDe(9003);
+  const mes = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
+  try {
+    const criado = await admin('POST', '/api/checklists', { cavalo_id: id, situacao: 'regular', fotos: await fotosDoChecklist(id, PADRAO) });
+    assert.equal(criado.status, 201);
+    const ck = criado.corpo.checklist.id;
+    const { corpo: { checklist: original } } = await admin('GET', `/api/checklists/${ck}`);
+
+    assert.equal((await viewer('PATCH', `/api/checklists/${ck}`, { situacao: 'regular_obs', observacao: 'x' })).status, 403);
+    assert.equal((await viewer('DELETE', `/api/checklists/${ck}`)).status, 403);
+
+    // vira irregular: exige foto de detalhe e descrição, e gera a OS
+    const semFoto = await admin('PATCH', `/api/checklists/${ck}`, { situacao: 'irregular', observacao: 'Para-choque danificado' });
+    assert.equal(semFoto.status, 400);
+    const nova = await admin('POST', '/api/uploads/presign', {
+      contexto: 'checklist', cavalo_id: id, mes_ref: mes, tipo: 'detalhe', n: 1, revisao: 'abc123', content_type: 'image/webp',
+    });
+    assert.match(nova.corpo.r2_key, /detalhe-1-rabc123\.webp$/);
+    const fotos = [...original.fotos, { tipo: 'detalhe', r2_key: nova.corpo.r2_key, thumb_key: nova.corpo.thumb_key, capturada_em: new Date().toISOString() }];
+    const irregular = await admin('PATCH', `/api/checklists/${ck}`, { situacao: 'irregular', observacao: 'Para-choque danificado', fotos });
+    assert.equal(irregular.status, 200);
+    assert.equal(irregular.corpo.checklist.fotos.length, 5);
+    assert.ok(irregular.corpo.checklist.editado_em);
+    assert.equal(irregular.corpo.ordem.status, 'aberta');
+
+    // corrigir a descrição atualiza a OS ainda aberta
+    await admin('PATCH', `/api/checklists/${ck}`, { observacao: 'Para-choque esquerdo danificado' });
+    const { rows: [os] } = await pool.query('SELECT descricao FROM ordens_servico WHERE checklist_id = $1', [ck]);
+    assert.equal(os.descricao, 'Para-choque esquerdo danificado');
+
+    // data fora do mês é recusada; chave de outro cavalo também
+    assert.equal((await admin('PATCH', `/api/checklists/${ck}`, { data_vistoria: '2020-01-01' })).status, 400);
+    const alheia = fotos.map((f, i) => (i === 4 ? { ...f, r2_key: f.r2_key.replace('/9003/', '/9001/') } : f));
+    assert.equal((await admin('PATCH', `/api/checklists/${ck}`, { fotos: alheia })).status, 400);
+
+    // volta a regular: a OS aberta sai junto e o detalhe é removido
+    const regular = await admin('PATCH', `/api/checklists/${ck}`, { situacao: 'regular', fotos: original.fotos });
+    assert.equal(regular.status, 200);
+    assert.equal(regular.corpo.checklist.observacao, null);
+    assert.equal((await pool.query('SELECT 1 FROM ordens_servico WHERE checklist_id = $1', [ck])).rowCount, 0);
+
+    assert.equal((await admin('DELETE', `/api/checklists/${ck}`)).status, 200);
+    assert.equal((await pool.query('SELECT 1 FROM checklists WHERE id = $1', [ck])).rowCount, 0);
+  } finally {
+    await rm(path.join(pastaFotos(mes), '9003'), { recursive: true, force: true });
+  }
+});

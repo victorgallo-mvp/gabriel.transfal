@@ -23,11 +23,16 @@ uploadsRouter.post('/presign', async (req, res) => {
     let nome;
     if (b.tipo === 'detalhe') {
       const n = inteiro(b.n, 'n');
-      exigir(n <= 4, 'No máximo 4 fotos de detalhe');
+      exigir(n <= 9, 'No máximo 4 fotos de detalhe');
       nome = `detalhe-${n}`;
     } else {
       exigir(TIPOS_PADRAO.includes(b.tipo), 'tipo de foto inválido');
       nome = b.tipo;
+    }
+    // Correção de checklist já enviado: sufixo novo, para não sobrescrever a foto original.
+    if (b.revisao !== undefined) {
+      exigir(/^[a-z0-9]{4,16}$/.test(b.revisao), 'revisao inválida');
+      nome += `-r${b.revisao}`;
     }
     base = `checklists/${b.mes_ref}/${rows[0].frota}/${nome}`;
   } else if (b.contexto === 'os') {

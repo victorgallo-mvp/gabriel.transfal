@@ -55,7 +55,7 @@ export async function atualizar(id, alterar, inicial) {
   return resultado;
 }
 
-async function enviarArquivo(url, blob, tipo) {
+export async function enviarArquivo(url, blob, tipo) {
   let resposta;
   try {
     resposta = await fetch(url, { method: 'PUT', headers: { 'Content-Type': tipo }, body: blob });
