@@ -1,0 +1,26 @@
+{
+  "name": "checklist-frota-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/migrate.js && node src/server.js",
+    "migrate": "node src/migrate.js",
+    "seed": "node seed.js",
+    "storage": "node src/storage-local.js",
+    "test": "node --test test/sistema.test.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6"
+  }
+}

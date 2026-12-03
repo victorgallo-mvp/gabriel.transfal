@@ -1,0 +1,14 @@
+{
+  "name": "checklist-frota",
+  "private": true,
+  "scripts": {
+    "instalar": "npm install && npm --prefix api install && npm --prefix web install",
+    "dev": "concurrently -n api,fotos,web -c blue,gray,green \"npm --prefix api run dev\" \"npm --prefix api run storage\" \"npm --prefix web run dev\"",
+    "migrate": "npm --prefix api run migrate",
+    "seed": "npm --prefix api run seed",
+    "test": "npm --prefix api test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

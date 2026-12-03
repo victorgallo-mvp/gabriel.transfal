@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    { "source": "/api/:caminho*", "destination": "https://TROCAR-PELA-URL-DA-API.up.railway.app/api/:caminho*" },
+    { "source": "/((?!assets/|sw.js|manifest.webmanifest|.*\\.png|.*\\.svg).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}

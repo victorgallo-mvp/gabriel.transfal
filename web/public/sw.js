@@ -1,0 +1,65 @@
+// Service worker: guarda a "casca" do app (HTML + JS + CSS) para abrir sem internet.
+// Nunca intercepta API nem fotos; os envios pendentes ficam na fila (IndexedDB) do próprio app.
+const CACHE = 'casca-v2';
+const FIXOS = ['/manifest.webmanifest', '/icone.svg', '/icone-192.png'];
+
+/** Guarda o index.html e todos os arquivos /assets/ que ele referencia. */
+async function guardarCasca(resposta) {
+  if (!resposta.ok) return;
+  const html = await resposta.clone().text();
+  const cache = await caches.open(CACHE);
+  await cache.put('/', resposta.clone());
+  const arquivos = [...new Set(html.match(/\/assets\/[^"'\s)]+/g) ?? [])];
+  await Promise.all(arquivos.map(async (caminho) => {
+    if (!(await cache.match(caminho))) await cache.add(caminho);
+  }));
+}
+
+self.addEventListener('install', (evento) => {
+  evento.waitUntil((async () => {
+    await guardarCasca(await fetch('/', { cache: 'no-store' }));
+    await (await caches.open(CACHE)).addAll(FIXOS);
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (evento) => {
+  evento.waitUntil((async () => {
+    const nomes = await caches.keys();
+    await Promise.all(nomes.filter((n) => n !== CACHE).map((n) => caches.delete(n)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (evento) => {
+  const { request } = evento;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api') || url.pathname.startsWith('/_storage')) return;
+
+  if (request.mode === 'navigate') {
+    // rede primeiro (pega versão nova e já guarda os arquivos dela); offline cai na casca guardada
+    evento.respondWith((async () => {
+      try {
+        const resposta = await fetch(request);
+        evento.waitUntil(guardarCasca(resposta.clone()).catch(() => {}));
+        return resposta;
+      } catch {
+        return (await caches.match('/')) ?? Response.error();
+      }
+    })());
+    return;
+  }
+
+  // demais arquivos (nomes com hash nunca mudam): cache primeiro
+  evento.respondWith((async () => {
+    const emCache = await caches.match(url.pathname);
+    if (emCache) return emCache;
+    const resposta = await fetch(request);
+    if (resposta.ok) {
+      const copia = resposta.clone();
+      evento.waitUntil(caches.open(CACHE).then((c) => c.put(url.pathname, copia)));
+    }
+    return resposta;
+  })());
+});
