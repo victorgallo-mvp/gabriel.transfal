@@ -35,7 +35,9 @@ export default function Envios() {
               </p>
               {t.falha
                 ? <Aviso>O servidor recusou: {t.falha}</Aviso>
-                : <Aviso tipo="info">Aguardando conexão. O envio é automático.</Aviso>}
+                : t.ultima_falha
+                  ? <Aviso tipo="info">Última tentativa ({dataHoraBR(t.ultima_falha.em)}) falhou: {t.ultima_falha.mensagem}. {t.tentativas} {t.tentativas === 1 ? 'tentativa' : 'tentativas'} até agora; o envio continua sozinho.</Aviso>
+                  : <Aviso tipo="info">Aguardando conexão. O envio é automático.</Aviso>}
               <button className="botao-texto perigo" onClick={() => descartar(t)}>Descartar</button>
             </li>
           );

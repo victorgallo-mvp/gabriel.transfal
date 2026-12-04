@@ -41,6 +41,12 @@ app.use('/api/checklists', checklistsRouter);
 app.use('/api/ordens', ordensRouter);
 app.use('/api/uploads', uploadsRouter);
 app.use('/api/relatorios', relatoriosRouter);
+// Falhas de envio vistas no aparelho (ex.: foto que não chega ao R2): só registra no log.
+app.post('/api/diagnostico', (req, res) => {
+  const texto = JSON.stringify(req.body ?? {}).slice(0, 1500);
+  console.warn(`[aparelho] ${req.usuario?.email ?? '?'} ${req.get('user-agent') ?? ''} ${texto}`);
+  res.status(204).end();
+});
 app.use('/api', (req, res) => res.status(404).json({ erro: 'Rota não encontrada' }));
 
 app.use(tratarErros);

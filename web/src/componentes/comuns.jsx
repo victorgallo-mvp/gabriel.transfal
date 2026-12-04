@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { STATUS, STATUS_OS } from '../util.js';
-import { prepararFoto } from '../fotos.js';
+import { comoBlob, prepararFoto } from '../fotos.js';
 
 export const Chip = ({ status, os = false }) => (
   <span className={`chip chip-${status}`}>{(os ? STATUS_OS : STATUS)[status] ?? status}</span>
@@ -47,7 +47,7 @@ export function FotoLocal({ blob, className }) {
   const [url, setUrl] = useState(null);
   useEffect(() => {
     if (!blob) return undefined;
-    const u = URL.createObjectURL(blob);
+    const u = URL.createObjectURL(comoBlob(blob));
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [blob]);

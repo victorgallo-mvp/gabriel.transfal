@@ -55,15 +55,40 @@ export async function atualizar(id, alterar, inicial) {
   return resultado;
 }
 
-export async function enviarArquivo(url, blob, tipo) {
+export async function enviarArquivo(url, conteudo, tipo) {
+  let corpo;
+  try {
+    // lê os bytes antes de enviar: separa "foto ilegível no aparelho" de "falha de rede"
+    corpo = conteudo instanceof Blob ? await conteudo.arrayBuffer() : conteudo;
+  } catch (e) {
+    throw Object.assign(new Error(`Foto ilegível no aparelho (${e?.message || e})`), { rede: true, etapa: 'ler-foto' });
+  }
   let resposta;
   try {
-    resposta = await fetch(url, { method: 'PUT', headers: { 'Content-Type': tipo }, body: blob });
-  } catch {
-    throw Object.assign(new Error('Sem conexão para enviar a foto'), { rede: true });
+    resposta = await fetch(url, { method: 'PUT', headers: { 'Content-Type': tipo }, body: corpo });
+  } catch (e) {
+    throw Object.assign(new Error(`O armazenamento de fotos não respondeu (${e?.message || e})`), { rede: true, etapa: 'enviar-foto' });
   }
   // falha no storage é sempre tratada como temporária (URL expirada, instabilidade)
-  if (!resposta.ok) throw Object.assign(new Error(`Falha no envio da foto (${resposta.status})`), { rede: true });
+  if (!resposta.ok) throw Object.assign(new Error(`Falha no envio da foto (${resposta.status})`), { rede: true, etapa: 'enviar-foto' });
+}
+
+/** Anota na tarefa a última falha temporária e avisa o servidor, para o motivo aparecer na tela e nos logs. */
+async function registrarTentativa(tarefa, erro) {
+  const atual = await atualizar(tarefa.id, (t) => {
+    t.tentativas = (t.tentativas ?? 0) + 1;
+    t.ultima_falha = { mensagem: erro.message, em: Date.now() };
+  });
+  const n = atual?.tentativas ?? 0;
+  if (n > 3 && n % 10 !== 0) return; // não inunda o log
+  api('/api/diagnostico', {
+    metodo: 'POST',
+    corpo: {
+      tarefa: tarefa.id, tipo: tarefa.tipo, etapa: erro.etapa ?? (erro.status ? `api-${erro.status}` : 'api-rede'),
+      mensagem: erro.message, tentativas: n, online: navigator.onLine,
+      fotos: tarefa.fotos.length, enviadas: tarefa.fotos.filter((f) => f.enviado).length,
+    },
+  }).catch(() => {});
 }
 
 /** Envia direto ao storage (URL assinada) as fotos ainda não enviadas da tarefa. */
@@ -152,6 +177,7 @@ export function sincronizar() {
           }
         } catch (erro) {
           if (erroTemporario(erro)) {
+            await registrarTentativa(tarefa, erro).catch(() => {});
             if (erro.rede) break; // sem conexão: não adianta tentar as outras agora
           } else {
             await atualizar(tarefa.id, (t) => { t.falha = erro.message; });

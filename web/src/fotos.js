@@ -39,5 +39,11 @@ export async function prepararFoto(arquivo) {
   const thumb = await exportar(desenhar(fonte, 300), blob.type);
   fonte.close?.();
   if (!blob || !thumb) throw new Error('Não foi possível processar a foto');
-  return { blob, thumb, content_type: blob.type };
+  // Guardamos os bytes (ArrayBuffer), não o Blob: no iPhone, Blob salvo no IndexedDB pode
+  // ficar ilegível depois, e a foto nunca sai do aparelho.
+  return { blob: await blob.arrayBuffer(), thumb: await thumb.arrayBuffer(), content_type: blob.type };
 }
+
+/** Foto guardada no aparelho (bytes, ou Blob em registros antigos) como Blob. */
+export const comoBlob = (conteudo, tipo) =>
+  conteudo instanceof Blob ? conteudo : new Blob([conteudo], { type: tipo || 'image/jpeg' });
