@@ -108,11 +108,45 @@ export function FotosLocais({ fotos, maximo, aoAdicionar, aoRemover, processando
   );
 }
 
+const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+/** Botão com o mês escolhido; o toque abre um painel com os 12 meses e a troca de ano. */
 export function SeletorMes({ mes, aoMudar, maximo }) {
+  const dialogo = useRef(null);
+  const [ano, setAno] = useState(Number(mes.slice(0, 4)));
+  const anoMaximo = maximo ? Number(maximo.slice(0, 4)) : Infinity;
+
+  const abrir = () => { setAno(Number(mes.slice(0, 4))); dialogo.current?.showModal(); };
+  const fechar = () => dialogo.current?.close();
+  const escolher = (valor) => { fechar(); if (valor !== mes) aoMudar(valor); };
+
   return (
-    <label className="seletor-mes">
-      <span>Mês</span>
-      <input type="month" value={mes} max={maximo} onChange={(e) => e.target.value && aoMudar(e.target.value)} />
-    </label>
+    <>
+      <button type="button" className="seletor-mes" onClick={abrir} aria-haspopup="dialog">
+        <span>{MESES_CURTOS[Number(mes.slice(5)) - 1]} {mes.slice(0, 4)}</span>
+        <svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      <dialog ref={dialogo} className="painel-mes" aria-label="Escolher mês" onClick={(e) => e.target === dialogo.current && fechar()}>
+        <div className="painel-mes-ano">
+          <button type="button" onClick={() => setAno(ano - 1)} aria-label="Ano anterior">‹</button>
+          <strong aria-live="polite">{ano}</strong>
+          <button type="button" onClick={() => setAno(ano + 1)} disabled={ano >= anoMaximo} aria-label="Próximo ano">›</button>
+        </div>
+        <div className="painel-mes-grade">
+          {MESES_CURTOS.map((nome, i) => {
+            const valor = `${ano}-${String(i + 1).padStart(2, '0')}`;
+            return (
+              <button key={valor} type="button" className={valor === mes ? 'ativo' : ''} aria-pressed={valor === mes}
+                disabled={Boolean(maximo) && valor > maximo} onClick={() => escolher(valor)}>
+                {nome}
+              </button>
+            );
+          })}
+        </div>
+        {maximo && mes !== maximo && (
+          <button type="button" className="botao-texto" onClick={() => escolher(maximo)}>Voltar para o mês atual</button>
+        )}
+      </dialog>
+    </>
   );
 }

@@ -127,8 +127,35 @@ input:not([type='radio']):hover, textarea:hover { border-color: #bdbdbd; }
 input::placeholder, textarea::placeholder { color: #9a9a9a; }
 textarea { resize: vertical; }
 .busca { margin: 0 0 0.7rem; }
-.seletor-mes { margin: 0; display: flex; align-items: center; gap: 0.5rem; }
-.seletor-mes input { width: auto; margin: 0; padding: 0.5rem 0.65rem; font-size: 0.9rem; font-weight: 600; }
+.seletor-mes {
+  margin: 0; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 42px; padding: 0 0.85rem; border-radius: 10px;
+  border: 1px solid var(--linha); background: var(--superficie); color: var(--tinta); font: inherit; font-weight: 800; font-size: 0.9rem;
+  cursor: pointer; white-space: nowrap;
+}
+.seletor-mes:hover { border-color: var(--verde); }
+.painel-mes {
+  width: min(340px, calc(100vw - 2rem)); padding: 1rem; border: 0; border-radius: 16px; background: var(--superficie); color: var(--tinta);
+  box-shadow: 0 18px 50px rgba(10, 10, 10, 0.28);
+}
+.painel-mes::backdrop { background: rgba(10, 10, 10, 0.55); }
+.painel-mes-ano { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.8rem; }
+.painel-mes-ano strong { font-family: var(--titulo); font-size: 1.25rem; }
+.painel-mes-ano button {
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--linha); background: var(--superficie); color: var(--tinta);
+  font-size: 1.4rem; line-height: 1; cursor: pointer;
+}
+.painel-mes-ano button:disabled, .painel-mes-grade button:disabled { color: #c4c4c4; border-color: var(--cinza-fundo); cursor: default; }
+.painel-mes-grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.45rem; }
+.painel-mes-grade button {
+  min-height: 48px; border-radius: 10px; border: 1px solid var(--linha); background: var(--superficie); color: var(--tinta);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.painel-mes-grade button:hover:not(:disabled) { border-color: var(--verde); }
+.painel-mes-grade button.ativo { background: var(--tinta); border-color: var(--tinta); color: #fff; font-weight: 800; }
+.painel-mes .botao-texto { display: block; margin: 0.6rem auto 0; }
+@media (max-width: 520px) {
+  .painel-mes { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 18px 18px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+}
 
 .filtros { display: flex; gap: 0.4rem; margin-bottom: 0.8rem; flex-wrap: wrap; }
 .filtros-rolagem { flex-wrap: nowrap; overflow-x: auto; padding: 2px 0; scrollbar-width: none; }
