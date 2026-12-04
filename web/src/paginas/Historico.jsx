@@ -43,7 +43,7 @@ export default function Historico() {
           <li key={`c${item.id}`} className="cartao">
             <div className="evento-topo">
               <div>
-                <span className="evento-tipo">Checklist · {mesExtenso(item.mes_ref)}{item.origem === 'importado' && ' · importado do histórico'}</span>
+                <span className="evento-tipo">Checklist · {mesExtenso(item.mes_ref)}{item.origem === 'importado' && ' · importado do histórico'}{item.fotos_pendentes > 0 && ` · ${item.fotos_pendentes} ${item.fotos_pendentes === 1 ? 'foto' : 'fotos'} a caminho`}</span>
                 <strong>{item.situacao === 'sem_checklist' ? 'Não vistoriado' : dataBR(item.data_vistoria)}</strong>
               </div>
               <span className={`chip chip-${item.situacao}`}>{STATUS[item.situacao]}</span>

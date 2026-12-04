@@ -4,6 +4,7 @@ import { exigir, inteiro } from '../erros.js';
 import { MES_RE, mesAtualSP } from '../datas.js';
 import { comUrls, urlPublica } from '../armazenamento.js';
 import { carregarOrdens } from './ordens.js';
+import { FOTOS_PENDENTES, soCompletos } from './checklists.js';
 
 export const cavalosRouter = Router();
 
@@ -21,15 +22,17 @@ export function statusAtual({ situacao, os_abertas, os_aguardando, os_do_checkli
   return situacao;
 }
 
-export async function listarFrota(mes) {
+/** completos = true esconde checklist cujas fotos ainda não chegaram (visão do viewer e dos relatórios dele). */
+export async function listarFrota(mes, completos = false) {
   const { rows } = await query(
     `SELECT c.id, c.frota, c.placa, c.ativo, c.ponto_atencao, c.baixado_em,
             ck.id AS checklist_id, ck.data_vistoria, ck.situacao, ck.observacao, ck.justificativa, ck.origem,
+            ${FOTOS_PENDENTES} AS fotos_pendentes,
             (SELECT count(*)::int FROM ordens_servico WHERE checklist_id = ck.id) AS os_do_checklist,
             coalesce(o.abertas, 0) AS os_abertas, coalesce(o.aguardando, 0) AS os_aguardando,
             f.thumb_key
        FROM cavalos c
-       LEFT JOIN checklists ck ON ck.cavalo_id = c.id AND ck.mes_ref = $1
+       LEFT JOIN checklists ck ON ck.cavalo_id = c.id AND ck.mes_ref = $1 AND ($2 = false OR ${FOTOS_PENDENTES} = 0)
        LEFT JOIN LATERAL (
          SELECT count(*) FILTER (WHERE status = 'aberta')::int AS abertas,
                 count(*) FILTER (WHERE status = 'aguardando_peca')::int AS aguardando
@@ -39,7 +42,7 @@ export async function listarFrota(mes) {
           WHERE checklist_id = ck.id AND tipo = 'dianteira' LIMIT 1) f ON true
       WHERE c.ativo OR ck.id IS NOT NULL
       ORDER BY c.frota`,
-    [mes],
+    [mes, completos],
   );
   const cavalos = rows.map(({ thumb_key, ...c }) => ({
     ...c,
@@ -62,7 +65,7 @@ export async function listarFrota(mes) {
 cavalosRouter.get('/', async (req, res) => {
   const mes = req.query.mes ?? mesAtualSP();
   exigir(MES_RE.test(mes), 'mes inválido (use AAAA-MM)');
-  res.json(await listarFrota(mes));
+  res.json(await listarFrota(mes, soCompletos(req)));
 });
 
 // Cadastro completo (inclui baixados), para a tela de gestão da frota.
@@ -128,7 +131,8 @@ cavalosRouter.get('/:id/historico', async (req, res) => {
   const { rows: [cavalo] } = await query('SELECT * FROM cavalos WHERE id = $1', [id]);
   exigir(cavalo, 'Cavalo não encontrado', 404);
   const { rows: checklists } = await query(
-    'SELECT * FROM checklists WHERE cavalo_id = $1 ORDER BY mes_ref DESC', [id]);
+    `SELECT ck.*, ${FOTOS_PENDENTES} AS fotos_pendentes FROM checklists ck
+      WHERE ck.cavalo_id = $1 AND ($2 = false OR ${FOTOS_PENDENTES} = 0) ORDER BY ck.mes_ref DESC`, [id, soCompletos(req)]);
   const { rows: fotos } = await query(
     `SELECT f.* FROM fotos_checklist f JOIN checklists c ON c.id = f.checklist_id
       WHERE c.cavalo_id = $1 ORDER BY f.id`, [id]);

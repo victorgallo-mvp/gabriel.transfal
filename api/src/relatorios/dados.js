@@ -10,8 +10,8 @@ export const ROTULO_SITUACAO = {
 };
 
 /** Tudo que o resumo mensal precisa, já formatado para PDF/Excel/Word. */
-export async function dadosResumo(mes) {
-  const { cavalos, resumo } = await listarFrota(mes);
+export async function dadosResumo(mes, completos = false) {
+  const { cavalos, resumo } = await listarFrota(mes, completos);
   const ordens = (await carregarOrdens(
     `o.status = 'concluida' AND to_char(o.concluida_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') = $1`,
     [mes])).reverse();

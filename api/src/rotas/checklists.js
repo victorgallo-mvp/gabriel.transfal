@@ -8,6 +8,16 @@ export const checklistsRouter = Router();
 
 const PADRAO = ['dianteira', 'lateral_esq', 'lateral_dir', 'traseira'];
 const texto = (t) => String(t ?? '').trim();
+const chaveDoCavalo = (frota, f) => {
+  const prefixo = new RegExp(`^checklists/\\d{4}-\\d{2}/${frota}/`);
+  return prefixo.test(f.r2_key ?? '') && prefixo.test(f.thumb_key ?? '');
+};
+
+/** SQL: quantas fotos o aparelho ainda não entregou (0 = checklist completo). */
+export const FOTOS_PENDENTES = `greatest(coalesce(ck.fotos_esperadas, 0) - (SELECT count(*)::int FROM fotos_checklist WHERE checklist_id = ck.id), 0)`;
+
+/** Viewer (Transfal) só enxerga checklist completo. */
+export const soCompletos = (req) => req.usuario?.role !== 'admin';
 
 export async function carregarChecklist(id) {
   const { rows: [checklist] } = await query(
@@ -17,12 +27,13 @@ export async function carregarChecklist(id) {
   if (!checklist) return null;
   const { rows: fotos } = await query('SELECT * FROM fotos_checklist WHERE checklist_id = $1 ORDER BY id', [id]);
   checklist.fotos = fotos.map(comUrls);
+  checklist.fotos_pendentes = Math.max((checklist.fotos_esperadas ?? 0) - fotos.length, 0);
   return checklist;
 }
 
 checklistsRouter.get('/:id', async (req, res) => {
   const checklist = await carregarChecklist(inteiro(req.params.id, 'id'));
-  exigir(checklist, 'Checklist não encontrado', 404);
+  exigir(checklist && !(soCompletos(req) && checklist.fotos_pendentes), 'Checklist não encontrado', 404);
   res.json({ checklist });
 });
 
@@ -51,9 +62,9 @@ checklistsRouter.post('/', async (req, res) => {
     for (const f of fotos) {
       exigir(f && [...PADRAO, 'detalhe'].includes(f.tipo), 'Tipo de foto inválido');
       exigir(!Number.isNaN(Date.parse(f.capturada_em)), 'Foto sem data/hora de captura');
-      // só aceita chaves geradas pelo presign para ESTE cavalo
-      const prefixo = new RegExp(`^checklists/\\d{4}-\\d{2}/${cavalo.frota}/`);
-      exigir(prefixo.test(f.r2_key ?? '') && prefixo.test(f.thumb_key ?? ''), 'Chave de foto inválida');
+      // Foto sem chave = ainda no aparelho, chega depois por POST /:id/fotos.
+      // Com chave, só aceita as geradas pelo presign para ESTE cavalo.
+      if (f.r2_key || f.thumb_key) exigir(chaveDoCavalo(cavalo.frota, f), 'Chave de foto inválida');
     }
     for (const tipo of PADRAO) {
       exigir(fotos.filter((f) => f.tipo === tipo).length === 1, `Falta a foto obrigatória: ${tipo}`);
@@ -74,12 +85,25 @@ checklistsRouter.post('/', async (req, res) => {
     mesRef = dataVistoria.slice(0, 7);
   }
 
+  // Reenvio da fila (resposta perdida): devolve o que já existe para o aparelho seguir com as fotos.
+  const { rows: [jaExiste] } = await query(
+    `SELECT ck.id, ${FOTOS_PENDENTES} AS fotos_pendentes FROM checklists ck WHERE ck.cavalo_id = $1 AND ck.mes_ref = $2`,
+    [cavaloId, mesRef]);
+  if (jaExiste) {
+    return res.status(409).json({
+      erro: 'Este cavalo já tem checklist neste mês', checklist_id: jaExiste.id, fotos_pendentes: jaExiste.fotos_pendentes,
+    });
+  }
+
+  const prontas = fotos.filter((f) => f.r2_key);
   const resultado = await transacao(async (db) => {
     const { rows: [checklist] } = await db.query(
-      `INSERT INTO checklists (cavalo_id, mes_ref, data_vistoria, situacao, observacao, justificativa, criado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [cavaloId, mesRef, dataVistoria, situacao, observacao, justificativa, req.usuario.id]);
-    for (const f of fotos) {
+      `INSERT INTO checklists (cavalo_id, mes_ref, data_vistoria, situacao, observacao, justificativa, criado_por, fotos_esperadas)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [cavaloId, mesRef, dataVistoria, situacao, observacao, justificativa, req.usuario.id,
+        prontas.length < fotos.length ? fotos.length : null]);
+    checklist.fotos_pendentes = fotos.length - prontas.length;
+    for (const f of prontas) {
       await db.query(
         `INSERT INTO fotos_checklist (checklist_id, tipo, r2_key, thumb_key, capturada_em)
          VALUES ($1, $2, $3, $4, $5)`,
@@ -96,6 +120,36 @@ checklistsRouter.post('/', async (req, res) => {
   });
 
   res.status(201).json(resultado);
+});
+
+// Fotos que ficaram no aparelho chegam depois do checklist. Seguro repetir: foto já gravada é ignorada.
+checklistsRouter.post('/:id/fotos', async (req, res) => {
+  const atual = await carregarChecklist(inteiro(req.params.id, 'id'));
+  exigir(atual, 'Checklist não encontrado', 404);
+  const fotos = Array.isArray(req.body?.fotos) ? req.body.fotos : [];
+  for (const f of fotos) {
+    exigir(f && [...PADRAO, 'detalhe'].includes(f.tipo), 'Tipo de foto inválido');
+    exigir(!Number.isNaN(Date.parse(f.capturada_em)), 'Foto sem data/hora de captura');
+    exigir(chaveDoCavalo(atual.frota, f), 'Chave de foto inválida');
+  }
+  // checklist já completo (ou corrigido pelo admin nesse meio tempo): nada a fazer
+  if (atual.fotos_pendentes > 0) {
+    await transacao(async (db) => {
+      let vagas = atual.fotos_pendentes;
+      const gravadas = new Set(atual.fotos.map((f) => f.r2_key));
+      for (const f of fotos) {
+        if (vagas <= 0 || gravadas.has(f.r2_key)) continue;
+        const { rowCount } = await db.query(
+          `INSERT INTO fotos_checklist (checklist_id, tipo, r2_key, thumb_key, capturada_em)
+           VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+          [atual.id, f.tipo, f.r2_key, f.thumb_key, new Date(f.capturada_em)]);
+        vagas -= rowCount;
+        gravadas.add(f.r2_key);
+      }
+    });
+  }
+  const checklist = await carregarChecklist(atual.id);
+  res.json({ checklist_id: checklist.id, fotos_pendentes: checklist.fotos_pendentes });
 });
 
 // Correção de um checklist já enviado (só admin, pela regra geral de escrita).
@@ -161,7 +215,8 @@ checklistsRouter.patch('/:id', async (req, res) => {
 
   const ordem = await transacao(async (db) => {
     await db.query(
-      `UPDATE checklists SET situacao = $2, observacao = $3, data_vistoria = $4, editado_em = now(), editado_por = $5
+      `UPDATE checklists SET situacao = $2, observacao = $3, data_vistoria = $4, editado_em = now(), editado_por = $5,
+              fotos_esperadas = NULL
         WHERE id = $1`, [atual.id, situacao, observacao, dataVistoria, req.usuario.id]);
 
     const finais = new Set(fotos.map((f) => f.r2_key));

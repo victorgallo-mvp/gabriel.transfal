@@ -91,21 +91,42 @@ async function registrarTentativa(tarefa, erro) {
   }).catch(() => {});
 }
 
-/** Envia direto ao storage (URL assinada) as fotos ainda não enviadas da tarefa. */
+const PARALELO = 3;
+
+/**
+ * Envia direto ao storage (URL assinada) as fotos ainda não enviadas, até 3 ao mesmo tempo.
+ * Uma foto que falha não segura as outras; o primeiro erro volta em `erro`.
+ */
+async function subirFotos(tarefa, contexto) {
+  const faltam = tarefa.fotos.filter((f) => !f.enviado);
+  let erro = null;
+  const trabalhar = async () => {
+    for (let foto = faltam.shift(); foto; foto = faltam.shift()) {
+      try {
+        const assinatura = await api('/api/uploads/presign', {
+          metodo: 'POST', corpo: { ...contexto(foto), content_type: foto.content_type },
+        });
+        await enviarArquivo(assinatura.url_envio, foto.blob, foto.content_type);
+        await enviarArquivo(assinatura.url_envio_thumb, foto.thumb, foto.content_type);
+        const uid = foto.uid;
+        await atualizar(tarefa.id, (t) => {
+          const alvo = t.fotos.find((f) => f.uid === uid); // pode ter sido refeita enquanto enviava
+          if (alvo) Object.assign(alvo, { enviado: true, r2_key: assinatura.r2_key, thumb_key: assinatura.thumb_key });
+        });
+      } catch (e) {
+        erro ??= e;
+        if (e.rede && !e.etapa) faltam.length = 0; // API fora do ar: não adianta insistir agora
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: PARALELO }, trabalhar));
+  return { tarefa: await obter(tarefa.id), erro };
+}
+
+/** Para as OS: só segue quando todas as fotos subiram. */
 async function enviarFotos(tarefa, contexto) {
-  for (const foto of tarefa.fotos) {
-    if (foto.enviado) continue;
-    const assinatura = await api('/api/uploads/presign', {
-      metodo: 'POST', corpo: { ...contexto(foto), content_type: foto.content_type },
-    });
-    await enviarArquivo(assinatura.url_envio, foto.blob, foto.content_type);
-    await enviarArquivo(assinatura.url_envio_thumb, foto.thumb, foto.content_type);
-    await atualizar(tarefa.id, (t) => {
-      const alvo = t.fotos.find((f) => f.uid === foto.uid); // pode ter sido refeita enquanto enviava
-      if (alvo) Object.assign(alvo, { enviado: true, r2_key: assinatura.r2_key, thumb_key: assinatura.thumb_key });
-    });
-  }
-  const atual = await obter(tarefa.id);
+  const { tarefa: atual, erro } = await subirFotos(tarefa, contexto);
+  if (erro) throw erro;
   return atual && atual.fotos.every((f) => f.enviado) ? atual : null;
 }
 
@@ -113,21 +134,76 @@ const paraApi = (f) => ({
   tipo: f.tipo, momento: f.momento, r2_key: f.r2_key, thumb_key: f.thumb_key, capturada_em: f.capturada_em,
 });
 
-const processadores = {
-  async checklist(t) {
-    const pronta = await enviarFotos(t, (f) => ({
-      contexto: 'checklist', cavalo_id: t.cavalo_id, mes_ref: t.mes_ref, tipo: f.tipo, n: f.n,
-    }));
-    if (!pronta?.finalizado) return false; // rascunho: fotos já sobem, checklist ainda não
+/** Resposta do servidor para cada tarefa já registrada nesta sessão (ex.: número da OS gerada). */
+export const resultados = new Map();
+
+const registrando = new Set();
+
+/**
+ * Dados primeiro: registra o checklist (e a OS, se irregular) sem esperar as fotos.
+ * As que já subiram vão junto; as outras o servidor fica aguardando.
+ * Devolve a tarefa atualizada, ou null se ela terminou aqui.
+ */
+export async function registrarChecklist(id) {
+  if (registrando.has(id)) return obter(id);
+  registrando.add(id);
+  try {
+    const t = await obter(id);
+    if (!t?.finalizado || t.checklist_id || t.tipo !== 'checklist') return t;
+    const enviadas = new Set(t.fotos.filter((f) => f.enviado).map((f) => f.uid));
+    let resposta;
     try {
-      return await api('/api/checklists', {
+      resposta = await api('/api/checklists', {
         metodo: 'POST',
-        corpo: { cavalo_id: pronta.cavalo_id, mes_ref: pronta.mes_ref, ...pronta.dados, fotos: pronta.fotos.map(paraApi) },
+        corpo: {
+          cavalo_id: t.cavalo_id, mes_ref: t.mes_ref, ...t.dados,
+          fotos: t.fotos.map((f) => (enviadas.has(f.uid) ? paraApi(f) : { tipo: f.tipo, capturada_em: f.capturada_em })),
+        },
       });
     } catch (erro) {
-      if (erro.status !== 409) throw erro; // 409 = já registrado (reenvio após resposta perdida)
-      return true;
+      // 409 = já registrado (reenvio após resposta perdida): segue mandando as fotos que faltarem
+      if (erro.status !== 409 || !erro.dados?.checklist_id) throw erro;
+      if (!erro.dados.fotos_pendentes) { await remover(id); return null; }
+      resposta = { checklist: { id: erro.dados.checklist_id }, ordem: null };
+      enviadas.clear();
     }
+    resultados.set(id, resposta);
+    window.dispatchEvent(new Event('fila-enviada'));
+    if (enviadas.size === t.fotos.length) { await remover(id); return null; }
+    return atualizar(id, (x) => {
+      x.checklist_id = resposta.checklist.id;
+      x.ordem = resposta.ordem ? { id: resposta.ordem.id, numero: resposta.ordem.numero } : null;
+      for (const f of x.fotos) if (enviadas.has(f.uid)) f.registrada = true;
+    });
+  } finally {
+    registrando.delete(id);
+  }
+}
+
+const processadores = {
+  async checklist(t) {
+    let atual = t;
+    if (atual.finalizado && !atual.checklist_id) {
+      atual = await registrarChecklist(t.id);
+      if (!atual) return true;
+      if (!atual.checklist_id) return false; // outro ciclo está registrando
+    }
+    const { tarefa: depois, erro } = await subirFotos(atual, (f) => ({
+      contexto: 'checklist', cavalo_id: t.cavalo_id, mes_ref: t.mes_ref, tipo: f.tipo, n: f.n,
+    }));
+    if (!depois?.checklist_id) { // rascunho: fotos já sobem, checklist ainda não
+      if (erro) throw erro;
+      return false;
+    }
+    // entrega ao servidor as fotos que acabaram de subir, mesmo que outras tenham falhado
+    const novas = depois.fotos.filter((f) => f.enviado && !f.registrada);
+    if (novas.length) {
+      await api(`/api/checklists/${depois.checklist_id}/fotos`, { metodo: 'POST', corpo: { fotos: novas.map(paraApi) } });
+      const uids = new Set(novas.map((f) => f.uid));
+      await atualizar(t.id, (x) => { for (const f of x.fotos) if (uids.has(f.uid)) f.registrada = true; });
+    }
+    if (erro) throw erro;
+    return depois.fotos.every((f) => f.enviado);
   },
 
   async os_nova(t) {
@@ -156,36 +232,64 @@ const processadores = {
   },
 };
 
-let rodando = null;
+/** Mantém a tela acesa enquanto há envio em andamento (o iPhone pausa o envio se a tela apagar). */
+let trava = null;
+async function manterTelaAcesa(ligar) {
+  try {
+    if (ligar && !trava && document.visibilityState === 'visible') {
+      trava = await navigator.wakeLock?.request('screen');
+      trava?.addEventListener('release', () => { trava = null; });
+    } else if (!ligar && trava) {
+      await trava.release();
+      trava = null;
+    }
+  } catch { /* sem suporte ou negado: segue sem */ }
+}
 
-/** Resposta do servidor para cada tarefa já enviada nesta sessão (ex.: número da OS gerada). */
-export const resultados = new Map();
+let rodando = null;
 
 /** Tenta enviar tudo que está pendente. Seguro chamar a qualquer momento. */
 export function sincronizar() {
   rodando ??= (async () => {
     let concluidas = 0;
+    const tratar = async (tarefa, erro) => {
+      if (!erroTemporario(erro)) {
+        await atualizar(tarefa.id, (t) => { t.falha = erro.message; });
+        return false;
+      }
+      await registrarTentativa(tarefa, erro).catch(() => {});
+      return Boolean(erro.rede && !erro.etapa); // API inalcançável: para o ciclo
+    };
     try {
-      for (const tarefa of await listar()) {
-        if (tarefa.falha) continue; // recusada pelo servidor: espera decisão do usuário
+      const tarefas = (await listar()).filter((t) => !t.falha); // recusada pelo servidor espera decisão do usuário
+      if (tarefas.some((t) => t.finalizado)) manterTelaAcesa(true);
+
+      // 1ª passada, leve: registra todos os checklists finalizados antes de qualquer foto
+      let semApi = false;
+      for (const t of tarefas) {
+        if (t.tipo !== 'checklist' || !t.finalizado || t.checklist_id) continue;
+        try { await registrarChecklist(t.id); } catch (erro) { semApi = await tratar(t, erro); }
+        if (semApi) break;
+      }
+
+      // 2ª passada: fotos e o restante
+      for (const ref of semApi ? [] : tarefas) {
+        const tarefa = await obter(ref.id);
+        if (!tarefa || tarefa.falha) continue;
         try {
           const resultado = await processadores[tarefa.tipo](tarefa);
           if (resultado) {
-            resultados.set(tarefa.id, resultado);
+            if (!resultados.has(tarefa.id)) resultados.set(tarefa.id, resultado);
             await remover(tarefa.id);
             concluidas += 1;
           }
         } catch (erro) {
-          if (erroTemporario(erro)) {
-            await registrarTentativa(tarefa, erro).catch(() => {});
-            if (erro.rede) break; // sem conexão: não adianta tentar as outras agora
-          } else {
-            await atualizar(tarefa.id, (t) => { t.falha = erro.message; });
-          }
+          if (await tratar(tarefa, erro)) break;
         }
       }
     } finally {
       rodando = null;
+      if (!(await listar().catch(() => [])).some((t) => t.finalizado && !t.falha)) manterTelaAcesa(false);
     }
     if (concluidas) window.dispatchEvent(new Event('fila-enviada'));
     return concluidas;
@@ -214,8 +318,13 @@ export function useFila() {
   return tarefas;
 }
 
-/** Tarefas que o usuário já finalizou e ainda não chegaram ao servidor. */
+/** Tarefas que o usuário já finalizou e ainda não chegaram inteiras ao servidor. */
 export const pendentes = (tarefas) => tarefas.filter((t) => t.finalizado);
+
+/** Andamento das fotos das tarefas finalizadas: { total, enviadas }. */
+export const progressoFotos = (tarefas) => pendentes(tarefas).reduce((p, t) => ({
+  total: p.total + t.fotos.length, enviadas: p.enviadas + t.fotos.filter((f) => f.enviado).length,
+}), { total: 0, enviadas: 0 });
 
 export const idChecklist = (cavaloId, mes) => `checklist:${cavaloId}:${mes}`;
 

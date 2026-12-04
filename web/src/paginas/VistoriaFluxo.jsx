@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useDados } from '../dados.js';
-import { atualizar, idChecklist, obter, remover, resultados, sincronizar, sincronizarAgora, useFila } from '../fila.js';
+import { atualizar, idChecklist, obter, registrarChecklist, remover, resultados, sincronizar, useFila } from '../fila.js';
 import { NOME_FOTO, dataHoraBR, mesAtual, mesExtenso, novoId, numeroOS } from '../util.js';
 import { Atencao, Aviso, FotoLocal, FotosLocais, useCamera } from '../componentes/comuns.jsx';
 
@@ -86,15 +86,24 @@ export default function VistoriaFluxo() {
       if (semFotos) t.fotos = [];
       else if (dadosFinais.situacao === 'regular') t.fotos = t.fotos.filter((f) => f.tipo !== 'detalhe');
     }, base);
-    await sincronizarAgora();
-    const resto = await obter(idTarefa);
-    if (resto?.falha) {
-      // servidor recusou: volta a ser rascunho para corrigir
-      await atualizar(idTarefa, (t) => { t.finalizado = false; });
-      setErro(resto.falha);
-    } else {
-      setSalvo({ enviado: !resto, situacao: dadosFinais.situacao, ordem: resultados.get(idTarefa)?.ordem });
+    // dados primeiro: registra o checklist (e a OS) já; as fotos seguem subindo em segundo plano
+    let resto;
+    try {
+      resto = await registrarChecklist(idTarefa);
+    } catch (e) {
+      if (e.status && ![401, 408, 429].includes(e.status) && e.status < 500) {
+        // servidor recusou: volta a ser rascunho para corrigir
+        await atualizar(idTarefa, (t) => { t.finalizado = false; });
+        return setErro(e.message);
+      }
+      resto = await obter(idTarefa); // sem conexão: fica guardado no aparelho
     }
+    sincronizar();
+    const registrado = !resto || Boolean(resto.checklist_id);
+    setSalvo({
+      registrado, situacao: dadosFinais.situacao, ordem: resultados.get(idTarefa)?.ordem,
+      fotosPendentes: resto ? resto.fotos.filter((f) => !f.enviado).length : 0,
+    });
   };
 
   const concluir = () => finalizar({ situacao, observacao: precisaTexto ? observacao.trim() : null });
@@ -118,8 +127,11 @@ export default function VistoriaFluxo() {
         {irregular && (salvo.ordem
           ? <Link className="os-gerada" to={`/os/${salvo.ordem.id}`}><strong>{numeroOS(salvo.ordem.numero)}</strong> gerada automaticamente</Link>
           : <span className="os-gerada">A ordem de serviço é gerada no envio</span>)}
-        {!salvo.enviado && (
+        {!salvo.registrado && (
           <p className="suave">Sem conexão agora. Está guardado no aparelho e é enviado quando a internet voltar.</p>
+        )}
+        {salvo.registrado && salvo.fotosPendentes > 0 && (
+          <p className="suave">{salvo.fotosPendentes === 1 ? '1 foto ainda está subindo' : `${salvo.fotosPendentes} fotos ainda estão subindo`}. Pode seguir para o próximo cavalo; só mantenha o app aberto até terminar.</p>
         )}
         <Link className="botao botao-primario botao-grande" to="/vistoria">Próximo cavalo</Link>
       </div>

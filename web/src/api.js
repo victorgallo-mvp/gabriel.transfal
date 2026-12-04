@@ -22,6 +22,7 @@ export async function api(caminho, { metodo = 'GET', corpo } = {}) {
   if (!resposta.ok) {
     const erro = new Error(dados?.erro ?? `Servidor indisponível (${resposta.status})`);
     erro.status = resposta.status;
+    erro.dados = dados;
     if (resposta.status === 401 && !caminho.startsWith('/api/auth/')) {
       window.dispatchEvent(new Event('sessao-expirada'));
     }

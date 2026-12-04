@@ -30,7 +30,7 @@ export default function Envios() {
             <li key={t.id} className="cartao">
               <strong>{t.rotulo}</strong>
               <p className="suave pequeno">
-                Registrado em {dataHoraBR(t.criado_em)}
+                {t.checklist_id ? 'Checklist já registrado no servidor' : `Registrado em ${dataHoraBR(t.criado_em)}`}
                 {t.fotos.length > 0 && ` · ${enviadas} de ${t.fotos.length} fotos enviadas`}
               </p>
               {t.falha

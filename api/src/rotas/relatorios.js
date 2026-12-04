@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { exigir, inteiro } from '../erros.js';
 import { MES_RE } from '../datas.js';
-import { carregarChecklist } from './checklists.js';
+import { carregarChecklist, soCompletos } from './checklists.js';
 import { dadosResumo } from '../relatorios/dados.js';
 import { pdfChecklist, pdfResumo } from '../relatorios/pdf.js';
 import { excelResumo, wordResumo } from '../relatorios/planilhas.js';
@@ -23,7 +23,7 @@ function cabecalho(res, nome, ext, baixar) {
 
 relatoriosRouter.get('/checklist/:id.pdf', async (req, res) => {
   const checklist = await carregarChecklist(inteiro(req.params.id, 'id'));
-  exigir(checklist, 'Checklist não encontrado', 404);
+  exigir(checklist && !(soCompletos(req) && checklist.fotos_pendentes), 'Checklist não encontrado', 404);
   exigir(checklist.situacao !== 'sem_checklist', 'Este registro não tem fotos (cavalo não vistoriado)');
   cabecalho(res, `checklist-${checklist.mes_ref}-frota-${checklist.frota}`, 'pdf', false);
   await pdfChecklist(checklist, res);
@@ -33,7 +33,7 @@ relatoriosRouter.get('/resumo/:mes.:ext', async (req, res) => {
   const { mes, ext } = req.params;
   exigir(MES_RE.test(mes), 'mes inválido (use AAAA-MM)');
   exigir(TIPOS[ext], 'Formato não suportado', 404);
-  const dados = await dadosResumo(mes);
+  const dados = await dadosResumo(mes, soCompletos(req));
   const nome = `resumo-checklist-${mes}`;
   if (ext === 'pdf') {
     cabecalho(res, nome, ext, false);

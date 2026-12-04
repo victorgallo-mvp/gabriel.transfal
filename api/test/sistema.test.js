@@ -287,3 +287,56 @@ test('admin corrige checklist enviado; viewer não; OS acompanha a situação', 
     await rm(path.join(pastaFotos(mes), '9003'), { recursive: true, force: true });
   }
 });
+
+test('dados primeiro, fotos depois: OS nasce na hora, viewer só vê checklist completo', async () => {
+  await pool.query(`INSERT INTO cavalos (frota, placa) VALUES (9004, 'DDD4D44')`);
+  const id = await idDe(9004);
+  try {
+    const todas = await fotosDoChecklist(id, [...PADRAO, 'detalhe']);
+    const meta = ({ tipo, capturada_em }) => ({ tipo, capturada_em });
+    // só a dianteira já subiu; as outras 4 ainda estão no aparelho
+    const corpo = { cavalo_id: id, situacao: 'irregular', observacao: 'Estribo solto', fotos: [todas[0], ...todas.slice(1).map(meta)] };
+
+    // as regras continuam valendo sobre a lista completa
+    assert.equal((await admin('POST', '/api/checklists', { ...corpo, fotos: corpo.fotos.slice(0, 3) })).status, 400);
+
+    const criado = await admin('POST', '/api/checklists', corpo);
+    assert.equal(criado.status, 201);
+    assert.equal(criado.corpo.checklist.fotos_pendentes, 4);
+    assert.equal(criado.corpo.ordem.status, 'aberta');
+    const ck = criado.corpo.checklist.id;
+
+    // reenvio da fila: 409 com o id, para o aparelho continuar
+    const repetido = await admin('POST', '/api/checklists', corpo);
+    assert.equal(repetido.status, 409);
+    assert.equal(repetido.corpo.checklist_id, ck);
+    assert.equal(repetido.corpo.fotos_pendentes, 4);
+
+    // admin vê com as fotos a caminho; viewer ainda não vê o checklist (a OS, sim)
+    const doAdmin = (await admin('GET', '/api/cavalos')).corpo.cavalos.find((c) => c.id === id);
+    assert.equal(doAdmin.fotos_pendentes, 4);
+    const doViewer = (await viewer('GET', '/api/cavalos')).corpo.cavalos.find((c) => c.id === id);
+    assert.equal(doViewer.checklist_id, null);
+    assert.equal(doViewer.status, 'irregular');
+    assert.equal((await viewer('GET', `/api/checklists/${ck}`)).status, 404);
+    assert.equal((await viewer('GET', `/api/relatorios/checklist/${ck}.pdf`)).status, 404);
+    assert.equal((await viewer('GET', `/api/cavalos/${id}/historico`)).corpo.checklists.length, 0);
+    assert.equal((await viewer('POST', `/api/checklists/${ck}/fotos`, { fotos: todas.slice(1) })).status, 403);
+
+    // fotos chegam aos poucos; repetir não duplica; chave de outro cavalo é recusada
+    const alheia = { ...todas[1], r2_key: todas[1].r2_key.replace('/9004/', '/9001/') };
+    assert.equal((await admin('POST', `/api/checklists/${ck}/fotos`, { fotos: [alheia] })).status, 400);
+    assert.equal((await admin('POST', `/api/checklists/${ck}/fotos`, { fotos: todas.slice(1, 3) })).corpo.fotos_pendentes, 2);
+    assert.equal((await admin('POST', `/api/checklists/${ck}/fotos`, { fotos: todas.slice(1, 3) })).corpo.fotos_pendentes, 2);
+    assert.equal((await admin('POST', `/api/checklists/${ck}/fotos`, { fotos: todas.slice(3) })).corpo.fotos_pendentes, 0);
+
+    const completo = await viewer('GET', `/api/checklists/${ck}`);
+    assert.equal(completo.status, 200);
+    assert.equal(completo.corpo.checklist.fotos.length, 5);
+    assert.equal((await viewer('GET', '/api/cavalos')).corpo.cavalos.find((c) => c.id === id).checklist_id, ck);
+  } finally {
+    await pool.query('DELETE FROM ordens_servico WHERE cavalo_id = $1', [id]);
+    await pool.query('DELETE FROM checklists WHERE cavalo_id = $1', [id]);
+    await pool.query('DELETE FROM cavalos WHERE id = $1', [id]);
+  }
+});

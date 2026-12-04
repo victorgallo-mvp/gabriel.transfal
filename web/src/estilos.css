@@ -78,6 +78,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .menu a.active { color: var(--tinta); border-top-color: var(--verde); }
 .faixa { display: block; padding: 0.55rem 1.1rem; font-size: 0.84rem; text-decoration: none; font-weight: 600; }
 .faixa-offline { background: var(--ambar-fundo); color: var(--ambar); }
+.faixa-barra { display: block; height: 4px; margin-top: 0.4rem; border-radius: 2px; background: rgba(10, 10, 10, 0.12); overflow: hidden; }
+.faixa-barra span { display: block; height: 100%; background: currentColor; transition: width 0.3s; }
 .faixa-fila { background: var(--verde-fundo); color: var(--verde-escuro); }
 
 .pagina { padding: 1.1rem; max-width: 1160px; margin: 0 auto; }
