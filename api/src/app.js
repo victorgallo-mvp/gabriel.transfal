@@ -8,6 +8,7 @@ import { checklistsRouter } from './rotas/checklists.js';
 import { ordensRouter } from './rotas/ordens.js';
 import { uploadsRouter } from './rotas/uploads.js';
 import { relatoriosRouter } from './rotas/relatorios.js';
+import { indicadoresRouter } from './rotas/indicadores.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -41,6 +42,7 @@ app.use('/api/checklists', checklistsRouter);
 app.use('/api/ordens', ordensRouter);
 app.use('/api/uploads', uploadsRouter);
 app.use('/api/relatorios', relatoriosRouter);
+app.use('/api/indicadores', indicadoresRouter);
 // Falhas de envio vistas no aparelho (ex.: foto que não chega ao R2): só registra no log.
 app.post('/api/diagnostico', (req, res) => {
   const texto = JSON.stringify(req.body ?? {}).slice(0, 1500);

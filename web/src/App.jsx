@@ -14,6 +14,7 @@ import Relatorios from './paginas/Relatorios.jsx';
 import Frota from './paginas/Frota.jsx';
 import ChecklistEditar from './paginas/ChecklistEditar.jsx';
 import Envios from './paginas/Envios.jsx';
+import Indicadores from './paginas/Indicadores.jsx';
 import { VisorArquivo } from './componentes/arquivo.jsx';
 
 const Icone = ({ d }) => (
@@ -25,6 +26,7 @@ const ICONES = {
   painel: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
   os: 'M14.5 5.5a4 4 0 0 0-5 5L4 16v4h4l5.500-5.500a4 4 0 0 0 5-5l-2.500 2.500-2.500-.5-.5-2.500z',
   relatorios: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5',
+  indicadores: 'M4 19h16M5 15l4-5 4 3 6-8M19 5v4M19 5h-4',
   frota: 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
 };
 
@@ -50,6 +52,7 @@ function Casca() {
     ['/painel', 'Painel', ICONES.painel],
     ['/os', 'Ordens', ICONES.os],
     ['/relatorios', 'Relatórios', ICONES.relatorios],
+    admin && ['/indicadores', 'Indicadores', ICONES.indicadores],
     admin && ['/frota', 'Frota', ICONES.frota],
   ].filter(Boolean);
 
@@ -111,6 +114,7 @@ export default function App() {
           <Route path="vistoria/:id" element={<VistoriaFluxo />} />
           <Route path="os/nova" element={<OrdemNova />} />
           <Route path="frota" element={<Frota />} />
+          <Route path="indicadores" element={<Indicadores />} />
           <Route path="checklists/:id/editar" element={<ChecklistEditar />} />
           <Route path="envios" element={<Envios />} />
         </Route>

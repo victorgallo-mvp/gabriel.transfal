@@ -349,3 +349,41 @@ test('dados primeiro, fotos depois: OS nasce na hora, viewer só vê checklist c
     await pool.query('DELETE FROM cavalos WHERE id = $1', [id]);
   }
 });
+
+test('indicadores: só admin, período validado, números batem com o banco', async () => {
+  assert.equal((await viewer('GET', '/api/indicadores')).status, 403);
+  assert.equal((await admin('GET', '/api/indicadores?periodo=7')).status, 400);
+  const { mesesDoPeriodo } = await import('../src/rotas/indicadores.js');
+  assert.deepEqual(mesesDoPeriodo('3', '2026-02'), ['2025-11', '2025-12', '2026-01']);
+  assert.deepEqual(mesesDoPeriodo('ano', '2026-03'), ['2026-01', '2026-02']);
+  assert.equal(mesesDoPeriodo('ano', '2026-01').length, 12);
+
+  const id = await idDe(FROTA_B);
+  const mesPassado = mesesDoPeriodo('3').at(-1);
+  await pool.query(
+    `INSERT INTO checklists (cavalo_id, mes_ref, data_vistoria, situacao, observacao, origem)
+     VALUES ($1, $2, $3, 'irregular', 'Estribo amassado', 'importado')`, [id, mesPassado, `${mesPassado}-10`]);
+  for (const d of ['Recuperar estribo direito', 'Pintar estribo esquerdo', 'Trocar estribo e para-choque']) {
+    await pool.query(
+      `INSERT INTO ordens_servico (cavalo_id, descricao, status, valor, aberta_em, concluida_em)
+       VALUES ($1, $2, 'concluida', 100, $3, $3)`, [id, d, `${mesPassado}-12T12:00:00-03:00`]);
+  }
+  try {
+    const r = await admin('GET', '/api/indicadores?periodo=3');
+    assert.equal(r.status, 200);
+    const eu = r.corpo.ranking.find((c) => c.frota === FROTA_B);
+    assert.equal(eu.os, 3);
+    assert.equal(eu.meses_irregulares, 1);
+    assert.equal(eu.principal, 'Estribo');
+    assert.equal(eu.valor, 300);
+    assert.equal(r.corpo.defeitos.find((d) => d.categoria === 'Estribo').os, 3);
+    assert.equal(r.corpo.defeitos.find((d) => d.categoria === 'Para-choque').os, 1);
+    assert.ok(r.corpo.reincidentes.some((c) => c.frota === FROTA_B));
+    assert.equal(r.corpo.por_mes.at(-1).mes, mesPassado);
+    assert.ok(r.corpo.por_mes.at(-1).irregular >= 1);
+    assert.ok(r.corpo.insights.length > 0);
+  } finally {
+    await pool.query('DELETE FROM ordens_servico WHERE cavalo_id = $1 AND valor = 100 AND descricao ILIKE $2', [id, '%estribo%']);
+    await pool.query('DELETE FROM checklists WHERE cavalo_id = $1 AND mes_ref = $2', [id, mesPassado]);
+  }
+});
