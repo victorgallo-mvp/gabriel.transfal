@@ -335,3 +335,19 @@ a.os-gerada:hover { border-color: var(--verde); }
 .visor-aviso { color: #fff; text-align: center; padding: 2rem 1rem; max-width: 36ch; margin: 0 auto; display: grid; gap: 0.5rem; }
 .visor-erro { color: #ffb4b0; }
 .zona-perigo { margin-top: 1.2rem; text-align: center; }
+
+/* ---------- recorte da foto ---------- */
+.recorte { position: fixed; inset: 0; z-index: 70; background: #111; color: #fff; display: flex; flex-direction: column; touch-action: none; }
+.recorte-topo { display: flex; align-items: center; gap: 0.8rem; padding: calc(0.6rem + env(safe-area-inset-top)) 0.8rem 0.6rem; font-size: 0.86rem; font-weight: 600; }
+.recorte-palco { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0.4rem 1.3rem; }
+.recorte-quadro { position: relative; display: inline-block; line-height: 0; max-width: 100%; max-height: 100%; }
+.recorte-quadro img { display: block; max-width: 100%; max-height: calc(100dvh - 11rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; }
+.recorte-area { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.62); cursor: move; touch-action: none; }
+.recorte-quadro { overflow: hidden; }
+.recorte-alca { position: absolute; width: 44px; height: 44px; touch-action: none; }
+.recorte-alca::after { content: ''; position: absolute; width: 22px; height: 22px; border: 4px solid var(--verde); }
+.recorte-no { left: 0; top: 0; cursor: nwse-resize; } .recorte-no::after { left: 2px; top: 2px; border-right: 0; border-bottom: 0; }
+.recorte-nl { right: 0; top: 0; cursor: nesw-resize; } .recorte-nl::after { right: 2px; top: 2px; border-left: 0; border-bottom: 0; }
+.recorte-so { left: 0; bottom: 0; cursor: nesw-resize; } .recorte-so::after { left: 2px; bottom: 2px; border-right: 0; border-top: 0; }
+.recorte-sl { right: 0; bottom: 0; cursor: nwse-resize; } .recorte-sl::after { right: 2px; bottom: 2px; border-left: 0; border-top: 0; }
+.recorte-base { display: grid; grid-template-columns: 1fr 1.4fr; gap: 0.6rem; padding: 0.7rem 0.9rem calc(0.8rem + env(safe-area-inset-bottom)); }

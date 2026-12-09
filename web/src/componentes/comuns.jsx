@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { STATUS, STATUS_OS } from '../util.js';
 import { comoBlob, prepararFoto } from '../fotos.js';
+import { Recorte } from './recorte.jsx';
 
 export const Chip = ({ status, os = false }) => (
   <span className={`chip chip-${status}`}>{(os ? STATUS_OS : STATUS)[status] ?? status}</span>
@@ -64,14 +65,22 @@ export function useCamera(aoCapturar) {
   const [processando, setProcessando] = useState(false);
   const [erro, setErro] = useState(null);
 
-  const aoEscolher = async (evento) => {
+  const [escolhida, setEscolhida] = useState(null);
+
+  const aoEscolher = (evento) => {
     const arquivo = evento.target.files?.[0];
     evento.target.value = '';
     if (!arquivo) return;
-    setProcessando(true);
     setErro(null);
+    setEscolhida(arquivo); // abre a tela de recorte
+  };
+
+  const usar = async (corte) => {
+    const arquivo = escolhida;
+    setEscolhida(null);
+    setProcessando(true);
     try {
-      const foto = await prepararFoto(arquivo);
+      const foto = await prepararFoto(arquivo, corte);
       await aoCapturar({ ...foto, capturada_em: new Date().toISOString() }, destino.current);
     } catch (e) {
       setErro(e.message || 'Não foi possível usar essa foto. Tente de novo.');
@@ -82,7 +91,12 @@ export function useCamera(aoCapturar) {
 
   return {
     abrir: (alvo) => { destino.current = alvo; ref.current?.click(); },
-    campo: <input ref={ref} type="file" accept="image/*" capture="environment" hidden onChange={aoEscolher} />,
+    campo: (
+      <>
+        <input ref={ref} type="file" accept="image/*" capture="environment" hidden onChange={aoEscolher} />
+        {escolhida && <Recorte arquivo={escolhida} aoUsar={usar} aoCancelar={() => setEscolhida(null)} />}
+      </>
+    ),
     processando,
     erro,
   };
