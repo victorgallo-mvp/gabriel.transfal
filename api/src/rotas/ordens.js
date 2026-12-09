@@ -155,3 +155,10 @@ ordensRouter.post('/:id/concluir', async (req, res) => {
   });
   res.json({ ordem: await carregarOrdem(id) });
 });
+
+// Exclusão: para OS aberta por engano. As fotos saem junto (ON DELETE CASCADE).
+ordensRouter.delete('/:id', async (req, res) => {
+  const { rowCount } = await query('DELETE FROM ordens_servico WHERE id = $1', [inteiro(req.params.id, 'id')]);
+  exigir(rowCount, 'OS não encontrada', 404);
+  res.json({ ok: true });
+});

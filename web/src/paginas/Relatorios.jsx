@@ -3,6 +3,7 @@ import { useDados } from '../dados.js';
 import { urlApi } from '../api.js';
 import { buscaCavalo, dataBR, mesAtual, mesExtenso } from '../util.js';
 import { Aviso, Chip, SeletorMes } from '../componentes/comuns.jsx';
+import { LinkArquivo } from '../componentes/arquivo.jsx';
 
 export default function Relatorios() {
   const [mes, setMes] = useState(mesAtual());
@@ -26,9 +27,9 @@ export default function Relatorios() {
         <h2>Resumo mensal · {mesExtenso(mes)}</h2>
         <p className="suave">Uma linha por cavalo, ordens de serviço realizadas no mês e cavalos sem checklist.</p>
         <div className="acoes">
-          <a className="botao botao-primario" href={resumo('pdf')} target="_blank" rel="noreferrer">Abrir PDF</a>
-          <a className="botao" href={resumo('xlsx')}>Baixar Excel</a>
-          <a className="botao" href={resumo('docx')}>Baixar Word</a>
+          <LinkArquivo className="botao botao-primario" href={resumo('pdf')} nome={`resumo-${mes}.pdf`}>Abrir PDF</LinkArquivo>
+          <LinkArquivo className="botao" href={resumo('xlsx')} nome={`resumo-${mes}.xlsx`}>Baixar Excel</LinkArquivo>
+          <LinkArquivo className="botao" href={resumo('docx')} nome={`resumo-${mes}.docx`}>Baixar Word</LinkArquivo>
         </div>
       </section>
 
@@ -39,12 +40,12 @@ export default function Relatorios() {
         <ul className="lista">
           {comChecklist.map((c) => (
             <li key={c.id}>
-              <a className="linha-cavalo" href={urlApi(`/api/relatorios/checklist/${c.checklist_id}.pdf`)} target="_blank" rel="noreferrer">
+              <LinkArquivo className="linha-cavalo" href={urlApi(`/api/relatorios/checklist/${c.checklist_id}.pdf`)} nome={`checklist-frota-${c.frota}-${mes}.pdf`}>
                 <span className="frota-numero">{c.frota}</span>
                 <span className="linha-cavalo-meio"><span className="placa">{c.placa}</span><span className="suave pequeno">{dataBR(c.data_vistoria)}</span></span>
                 <Chip status={c.situacao} />
                 <span className="botao botao-pequeno">PDF</span>
-              </a>
+              </LinkArquivo>
             </li>
           ))}
         </ul>

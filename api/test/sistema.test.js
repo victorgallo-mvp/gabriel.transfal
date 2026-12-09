@@ -116,6 +116,7 @@ test('viewer lê, mas jamais escreve', async () => {
     ['PATCH', '/api/ordens/1', { status: 'aguardando_peca' }],
     ['POST', '/api/ordens/1/fotos', { fotos: [] }],
     ['POST', '/api/ordens/1/concluir', { valor: 10 }],
+    ['DELETE', '/api/ordens/1'],
     ['POST', '/api/uploads/presign', { contexto: 'checklist', cavalo_id: id }],
     ['DELETE', `/api/cavalos/${id}`],
     ['PUT', '/api/qualquer/rota/futura', {}],
@@ -180,6 +181,14 @@ test('irregular gera OS; concluir devolve o cavalo a regular', async () => {
   assert.equal(await status(), 'irregular', 'ainda há OS avulsa aberta');
 
   assert.equal((await admin('POST', `/api/ordens/${avulsa.corpo.ordem.id}/concluir`, { valor: '120,00' })).status, 200);
+  assert.equal(await status(), 'regular');
+
+  // OS aberta por engano pode ser excluída pelo admin
+  const engano = await admin('POST', '/api/ordens', { cavalo_id: id, descricao: 'Lançada no cavalo errado' });
+  assert.equal(await status(), 'irregular');
+  assert.equal((await admin('DELETE', `/api/ordens/${engano.corpo.ordem.id}`)).status, 200);
+  assert.equal((await admin('GET', `/api/ordens/${engano.corpo.ordem.id}`)).status, 404);
+  assert.equal((await admin('DELETE', `/api/ordens/${engano.corpo.ordem.id}`)).status, 404);
   assert.equal(await status(), 'regular');
 });
 

@@ -221,7 +221,7 @@ a.linha-cavalo:hover, button.linha-cavalo:hover { border-color: var(--verde); }
 .slot:hover, .slot-proximo { border-color: var(--verde); color: var(--verde-escuro); }
 .slot-proximo { background: var(--verde-fundo); }
 .slot-feito { border: 1.5px solid var(--verde); }
-.slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #1b1b1b; }
 .slot-nome, .slot-carimbo { position: absolute; bottom: 5px; color: #fff; background: rgba(0, 0, 0, 0.6); border-radius: 4px; padding: 2px 6px; font-size: 0.6rem; }
 .slot-nome { left: 6px; top: 6px; bottom: auto; }
 .slot-envio { position: absolute; top: 6px; right: 6px; background: var(--ambar-fundo); color: var(--ambar); border-radius: 4px; padding: 2px 6px; font-size: 0.58rem; }
@@ -261,7 +261,7 @@ a.os-gerada:hover { border-color: var(--verde); }
 /* ---------- fotos ---------- */
 .miniaturas { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.5rem 0; }
 .miniatura { position: relative; width: 92px; height: 70px; border-radius: 9px; overflow: hidden; border: 1px solid var(--linha); background: var(--cinza-fundo); padding: 0; cursor: zoom-in; flex: none; }
-.miniatura img { width: 100%; height: 100%; object-fit: cover; }
+.miniatura img { width: 100%; height: 100%; object-fit: contain; background: #1b1b1b; }
 .miniatura span { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.55rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 5px; text-align: left; }
 .miniatura-local { cursor: default; }
 .miniatura-nova { border: 1.5px dashed #cfcfcf; background: var(--superficie); color: var(--suave); font-weight: 800; font-size: 0.66rem; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; padding: 0 0.3rem; }
@@ -321,3 +321,17 @@ a.os-gerada:hover { border-color: var(--verde); }
 .login-cartao .botao { margin-top: 1.3rem; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- visor de relatórios (app instalado) ---------- */
+.visor { position: fixed; inset: 0; z-index: 60; background: #2a2a2a; display: flex; flex-direction: column; }
+.visor-topo {
+  display: flex; align-items: center; gap: 0.6rem; background: var(--fundo); border-bottom: 1px solid var(--linha);
+  padding: calc(0.55rem + env(safe-area-inset-top)) 0.8rem 0.55rem;
+}
+.visor-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; font-weight: 600; text-align: center; }
+.visor-corpo { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 0.6rem 0.6rem calc(1rem + env(safe-area-inset-bottom)); }
+.visor-paginas { display: grid; gap: 0.6rem; max-width: 900px; margin: 0 auto; }
+.visor-paginas canvas { width: 100%; height: auto; display: block; background: #fff; border-radius: 3px; }
+.visor-aviso { color: #fff; text-align: center; padding: 2rem 1rem; max-width: 36ch; margin: 0 auto; display: grid; gap: 0.5rem; }
+.visor-erro { color: #ffb4b0; }
+.zona-perigo { margin-top: 1.2rem; text-align: center; }

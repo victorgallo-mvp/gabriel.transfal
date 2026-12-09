@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useDados } from '../dados.js';
 import { useSessao } from '../sessao.jsx';
 import { atualizar, obter, remover, sincronizarAgora, useFila } from '../fila.js';
-import { dataHoraBR, lerValor, moeda, novoId, numeroOS } from '../util.js';
+import { dataHoraBR, diaBR, lerValor, moeda, novoId, numeroOS } from '../util.js';
 import { Aviso, Chip, FotosLocais, Miniaturas, useCamera } from '../componentes/comuns.jsx';
 
 export default function OrdemDetalhe() {
   const { id } = useParams();
   const { admin } = useSessao();
+  const navegar = useNavigate();
   const { dados, erro, recarregar } = useDados(`/api/ordens/${id}`);
   const idTarefa = `os_concluir:${id}`;
   const naFila = useFila().find((t) => t.id === idTarefa);
@@ -33,6 +34,22 @@ export default function OrdemDetalhe() {
     } catch (e) {
       setFalha(e.message);
     } finally {
+      setOcupado(false);
+    }
+  };
+
+  const excluir = async () => {
+    const aviso = o.checklist_id
+      ? ' Ela foi gerada por um checklist irregular; o checklist continua registrado como irregular.'
+      : '';
+    if (!window.confirm(`Excluir a ${numeroOS(o.numero)} da frota ${o.frota}? As fotos dela saem junto e não dá para desfazer.${aviso}`)) return;
+    setOcupado(true);
+    setFalha(null);
+    try {
+      await api(`/api/ordens/${o.id}`, { metodo: 'DELETE' });
+      navegar('/os', { replace: true });
+    } catch (e) {
+      setFalha(e.message);
       setOcupado(false);
     }
   };
@@ -118,6 +135,11 @@ export default function OrdemDetalhe() {
             </button>
           </div>
         </>
+      )}
+      {admin && !naFila && (
+        <p className="zona-perigo">
+          <button className="botao-texto perigo" disabled={ocupado} onClick={excluir}>Excluir esta OS</button>
+        </p>
       )}
     </div>
   );

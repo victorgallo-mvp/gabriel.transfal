@@ -210,7 +210,8 @@ function fotoComLegenda(doc, buffer, x, y, w, h, legenda) {
   doc.save();
   doc.roundedRect(x, y, w, h, 4).clip();
   doc.rect(x, y, w, h).fill('#e9edf3');
-  if (buffer) doc.image(buffer, x, y, { cover: [w, h - barra], align: 'center', valign: 'center' });
+  // foto inteira dentro do quadro (sem recorte); a sobra fica na cor de fundo
+  if (buffer) doc.image(buffer, x, y, { fit: [w, h - barra], align: 'center', valign: 'center' });
   else doc.font('Helvetica').fontSize(8).fillColor('#8a93a3').text('foto indisponível', x, y + h / 2 - 10, { width: w, align: 'center' });
   doc.rect(x, y + h - barra, w, barra).fill(NAVY);
   doc.font('Helvetica-Bold').fontSize(8).fillColor('#fff').text(legenda, x, y + h - barra + 4, { width: w, align: 'center', lineBreak: false });

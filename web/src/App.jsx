@@ -14,6 +14,7 @@ import Relatorios from './paginas/Relatorios.jsx';
 import Frota from './paginas/Frota.jsx';
 import ChecklistEditar from './paginas/ChecklistEditar.jsx';
 import Envios from './paginas/Envios.jsx';
+import { VisorArquivo } from './componentes/arquivo.jsx';
 
 const Icone = ({ d }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9"
@@ -95,6 +96,8 @@ export default function App() {
   if (usuario === undefined) return <div className="carregando-tela">Carregando…</div>;
   if (!usuario) return <Login />;
   return (
+    <>
+    <VisorArquivo />
     <Routes>
       <Route element={<Casca />}>
         <Route index element={<Navigate to={admin ? '/vistoria' : '/painel'} replace />} />
@@ -114,5 +117,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+    </>
   );
 }

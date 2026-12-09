@@ -4,6 +4,7 @@ import { useSessao } from '../sessao.jsx';
 import { urlApi } from '../api.js';
 import { NOME_FOTO, STATUS, dataBR, diaBR, mesExtenso, moeda, numeroOS } from '../util.js';
 import { Atencao, Aviso, Chip, Miniaturas } from '../componentes/comuns.jsx';
+import { LinkArquivo } from '../componentes/arquivo.jsx';
 
 export default function Historico() {
   const { id } = useParams();
@@ -52,9 +53,9 @@ export default function Historico() {
             {item.justificativa && <p><span className="suave">Justificativa:</span> {item.justificativa}</p>}
             <Miniaturas fotos={item.fotos} legenda={(f) => NOME_FOTO[f.tipo]} />
             {item.situacao !== 'sem_checklist' && (
-              <a className="botao botao-pequeno" href={urlApi(`/api/relatorios/checklist/${item.id}.pdf`)} target="_blank" rel="noreferrer">
+              <LinkArquivo className="botao botao-pequeno" href={urlApi(`/api/relatorios/checklist/${item.id}.pdf`)} nome={`checklist-frota-${cavalo.frota}-${item.mes_ref}.pdf`}>
                 PDF do checklist
-              </a>
+              </LinkArquivo>
             )}
             {admin && <Link className="botao botao-pequeno" to={`/checklists/${item.id}/editar`}>Corrigir</Link>}
             {item.editado_em && <span className="suave pequeno"> corrigido em {diaBR(item.editado_em)}</span>}
