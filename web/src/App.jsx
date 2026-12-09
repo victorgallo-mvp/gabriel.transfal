@@ -52,7 +52,7 @@ function Casca() {
     ['/painel', 'Painel', ICONES.painel],
     ['/os', 'Ordens', ICONES.os],
     ['/relatorios', 'Relatórios', ICONES.relatorios],
-    admin && ['/indicadores', 'Indicadores', ICONES.indicadores],
+    ['/indicadores', 'Indicadores', ICONES.indicadores],
     admin && ['/frota', 'Frota', ICONES.frota],
   ].filter(Boolean);
 
@@ -109,12 +109,12 @@ export default function App() {
         <Route path="os" element={<Ordens />} />
         <Route path="os/:id" element={<OrdemDetalhe />} />
         <Route path="relatorios" element={<Relatorios />} />
+        <Route path="indicadores" element={<Indicadores />} />
         <Route element={<SoAdmin />}>
           <Route path="vistoria" element={<Vistoria />} />
           <Route path="vistoria/:id" element={<VistoriaFluxo />} />
           <Route path="os/nova" element={<OrdemNova />} />
           <Route path="frota" element={<Frota />} />
-          <Route path="indicadores" element={<Indicadores />} />
           <Route path="checklists/:id/editar" element={<ChecklistEditar />} />
           <Route path="envios" element={<Envios />} />
         </Route>

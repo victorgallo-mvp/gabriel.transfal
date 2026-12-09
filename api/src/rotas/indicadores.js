@@ -4,6 +4,7 @@ import { exigir } from '../erros.js';
 import { mesAtualSP } from '../datas.js';
 import { categoriasDoDefeito } from '../defeitos.js';
 import { listarFrota } from './cavalos.js';
+import { FOTOS_PENDENTES, soCompletos } from './checklists.js';
 
 export const indicadoresRouter = Router();
 
@@ -68,7 +69,8 @@ function gerarInsights({ meses, totais, porMes, ranking, defeitos, ativos, caval
   return frases;
 }
 
-export async function calcularIndicadores(periodo) {
+/** completos = true (viewer): checklist com fotos ainda a caminho não entra na conta. */
+export async function calcularIndicadores(periodo, completos = false) {
   const atual = mesAtualSP();
   // meses anteriores ao primeiro registro do sistema ficam de fora (não são "meses sem problema")
   const { rows: [{ primeiro }] } = await query('SELECT min(mes_ref) AS primeiro FROM checklists');
@@ -79,14 +81,16 @@ export async function calcularIndicadores(periodo) {
 
   const [{ rows: cavalos }, { rows: checklists }, { rows: ordens }, frota] = await Promise.all([
     query('SELECT id, frota, placa, ativo FROM cavalos'),
-    query('SELECT cavalo_id, mes_ref, situacao FROM checklists WHERE mes_ref BETWEEN $1 AND $2', [inicio, fim]),
+    query(
+      `SELECT ck.cavalo_id, ck.mes_ref, ck.situacao FROM checklists ck
+        WHERE ck.mes_ref BETWEEN $1 AND $2 AND ($3 = false OR ${FOTOS_PENDENTES} = 0)`, [inicio, fim, completos]),
     query(
       `SELECT id, cavalo_id, descricao, valor, status, origem,
               to_char(aberta_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') AS mes,
               extract(epoch FROM concluida_em - aberta_em) / 86400 AS dias
          FROM ordens_servico
         WHERE to_char(aberta_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') BETWEEN $1 AND $2`, [inicio, fim]),
-    listarFrota(atual),
+    listarFrota(atual, completos),
   ]);
 
   const porCavalo = new Map(cavalos.map((c) => [c.id, {
@@ -194,10 +198,8 @@ export async function calcularIndicadores(periodo) {
   };
 }
 
-// Por enquanto só o admin vê os indicadores (decisão do cliente; liberar ao viewer depois de aprovado).
 indicadoresRouter.get('/', async (req, res) => {
-  exigir(req.usuario.role === 'admin', 'Acesso restrito', 403);
   const periodo = req.query.periodo ?? '12';
   exigir(['3', '6', '12', 'ano'].includes(periodo), 'periodo inválido (use 3, 6, 12 ou ano)');
-  res.json(await calcularIndicadores(periodo));
+  res.json(await calcularIndicadores(periodo, soCompletos(req)));
 });

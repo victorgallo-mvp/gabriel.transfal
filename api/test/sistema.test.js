@@ -350,8 +350,8 @@ test('dados primeiro, fotos depois: OS nasce na hora, viewer só vê checklist c
   }
 });
 
-test('indicadores: só admin, período validado, números batem com o banco', async () => {
-  assert.equal((await viewer('GET', '/api/indicadores')).status, 403);
+test('indicadores: admin e viewer leem, período validado, números batem com o banco', async () => {
+  assert.equal((await viewer('GET', '/api/indicadores')).status, 200);
   assert.equal((await admin('GET', '/api/indicadores?periodo=7')).status, 400);
   const { mesesDoPeriodo } = await import('../src/rotas/indicadores.js');
   assert.deepEqual(mesesDoPeriodo('3', '2026-02'), ['2025-11', '2025-12', '2026-01']);
