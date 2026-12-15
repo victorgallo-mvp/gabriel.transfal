@@ -7,8 +7,9 @@ const limitar = (v, min, max) => Math.min(max, Math.max(min, v));
 /**
  * Tela de recorte logo depois da foto: arraste os cantos para escolher o que fica.
  * aoUsar(corte) recebe frações da foto ({x0,y0,x1,y1}) ou null para a foto inteira.
+ * `extra` aparece acima dos botões (ex.: data da foto); `ocupado` segura o botão de usar.
  */
-export function Recorte({ arquivo, aoUsar, aoCancelar }) {
+export function Recorte({ arquivo, aoUsar, aoCancelar, extra, ocupado = false }) {
   const [url, setUrl] = useState(null);
   const [corte, setCorte] = useState(INTEIRA);
   const quadro = useRef(null);
@@ -60,7 +61,7 @@ export function Recorte({ arquivo, aoUsar, aoCancelar }) {
         {url && (
           <div className="recorte-quadro" ref={quadro} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}>
             {/* foto que o navegador não consegue mostrar segue inteira, sem recorte */}
-            <img src={url} alt="" draggable="false" onError={() => aoUsar(null)} />
+            <img src={url} alt="" draggable="false" onError={() => !ocupado && aoUsar(null)} />
             <div className="recorte-area" style={{ left: pct(corte.x0), top: pct(corte.y0), width: pct(corte.x1 - corte.x0), height: pct(corte.y1 - corte.y0) }}
               onPointerDown={iniciar('mover')}>
               {['no', 'nl', 'so', 'sl'].map((alca) => (
@@ -70,10 +71,11 @@ export function Recorte({ arquivo, aoUsar, aoCancelar }) {
           </div>
         )}
       </div>
+      {extra}
       <footer className="recorte-base">
         <button type="button" className="botao" onClick={() => setCorte(INTEIRA)} disabled={!cortada}>Foto inteira</button>
-        <button type="button" className="botao botao-primario" onClick={() => aoUsar(cortada ? corte : null)}>
-          {cortada ? 'Cortar e usar' : 'Usar foto'}
+        <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => aoUsar(cortada ? corte : null)}>
+          {ocupado ? 'Lendo a data…' : cortada ? 'Cortar e usar' : 'Usar foto'}
         </button>
       </footer>
     </div>

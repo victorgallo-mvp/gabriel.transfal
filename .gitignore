@@ -7,3 +7,4 @@ dist
 .historico
 .env.*
 !.env.example
+web/public/ocr

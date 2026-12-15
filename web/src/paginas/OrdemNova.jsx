@@ -68,6 +68,7 @@ export default function OrdemNova() {
           <textarea rows="3" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: trocar pneu dianteiro direito" />
         </label>
         <h3>Fotos da irregularidade (até 4)</h3>
+        {camera.origem}
         <FotosLocais fotos={fotos} maximo={4} processando={camera.processando} rotulo="Foto"
           aoAdicionar={() => camera.abrir()} aoRemover={(f) => setFotos((l) => l.filter((x) => x.uid !== f.uid))} />
         <Aviso>{camera.erro}</Aviso>

@@ -350,6 +350,16 @@ a.os-gerada:hover { border-color: var(--verde); }
 .recorte-nl { right: 0; top: 0; cursor: nesw-resize; } .recorte-nl::after { right: 2px; top: 2px; border-left: 0; border-bottom: 0; }
 .recorte-so { left: 0; bottom: 0; cursor: nesw-resize; } .recorte-so::after { left: 2px; bottom: 2px; border-right: 0; border-top: 0; }
 .recorte-sl { right: 0; bottom: 0; cursor: nwse-resize; } .recorte-sl::after { right: 2px; bottom: 2px; border-left: 0; border-top: 0; }
+.recorte { touch-action: auto; }
+.recorte-palco { touch-action: none; }
+.recorte-data { display: grid; gap: 0.3rem; padding: 0.5rem 0.9rem 0; font-size: 0.8rem; font-weight: 600; }
+.recorte-data input { width: 100%; min-height: 44px; padding: 0.5rem 0.7rem; border-radius: 10px; border: 1px solid #555; background: #1c1c1c; color: #fff; font: inherit; color-scheme: dark; }
+.recorte-data small, .recorte-data-lendo { font-weight: 400; color: #c9c9c9; }
+.recorte-data .botao-texto { justify-self: start; color: #fff; text-decoration: underline; padding: 0.3rem 0; }
+.recorte:has(.recorte-data) .recorte-quadro img { max-height: calc(100dvh - 18rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.origem-foto { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 0 0 0.8rem; border-radius: 12px; background: #ececec; }
+.origem-foto button { min-height: 40px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-weight: 600; color: #555; cursor: pointer; }
+.origem-foto button.ativo { background: #fff; color: #0a0a0a; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
 .recorte-base { display: grid; grid-template-columns: 1fr 1.4fr; gap: 0.6rem; padding: 0.7rem 0.9rem calc(0.8rem + env(safe-area-inset-bottom)); }
 
 /* ---------- indicadores ---------- */
@@ -398,3 +408,4 @@ a.os-gerada:hover { border-color: var(--verde); }
 .lista-simples li { display: flex; gap: 0.7rem; align-items: baseline; }
 .lista-simples a { flex: none; min-width: 5.2rem; }
 .lista-simples span { color: var(--suave); }
+.recorte-data > span:first-child { color: #fff; }

@@ -63,6 +63,11 @@ export default function VistoriaFluxo() {
     }, base);
   });
 
+  // o checklist vale para o mês da foto mais antiga (foto da galeria pode ser de outro mês)
+  const mesDasFotos = fotos.length
+    ? new Date(Math.min(...fotos.map((f) => Date.parse(f.capturada_em)))).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7)
+    : null;
+
   const escolher = (valor) => {
     setSituacao(valor);
     atualizar(idTarefa, (t) => { t.dados = { ...t.dados, situacao: valor }; }, base);
@@ -172,6 +177,10 @@ export default function VistoriaFluxo() {
       ) : (
         <>
           <h2 className="rotulo-secao">Fotos padronizadas, toque para registrar</h2>
+          {camera.origem}
+          {mesDasFotos && mesDasFotos !== mes && (
+            <Aviso tipo="alerta">As fotos são de {mesExtenso(mesDasFotos)}: o checklist será registrado nesse mês.</Aviso>
+          )}
           <div className="slots">
             {PADRAO.map((tipo) => {
               const foto = porTipo(tipo);
@@ -237,7 +246,7 @@ export default function VistoriaFluxo() {
           <div className="barra-acao">
             {proxima ? (
               <button className="botao botao-primario botao-grande" onClick={() => camera.abrir(proxima)} disabled={camera.processando}>
-                {camera.processando ? 'Processando foto…' : `Fotografar ${NOME_FOTO[proxima].toLowerCase()}`}
+                {camera.processando ? 'Processando foto…' : `${camera.daGaleria ? 'Escolher' : 'Fotografar'} ${NOME_FOTO[proxima].toLowerCase()}`}
               </button>
             ) : (
               <button className="botao botao-primario botao-grande" onClick={concluir} disabled={Boolean(pendencia) || camera.processando}>

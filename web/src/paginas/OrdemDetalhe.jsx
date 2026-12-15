@@ -123,6 +123,7 @@ export default function OrdemDetalhe() {
               <input inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} />
             </label>
             <h3>Fotos do depois (1 a 4)</h3>
+            {camera.origem}
             <FotosLocais fotos={fotos} maximo={4} processando={camera.processando} rotulo="Depois"
               aoAdicionar={() => camera.abrir()} aoRemover={(f) => setFotos((l) => l.filter((x) => x.uid !== f.uid))} />
             <Aviso>{camera.erro}</Aviso>

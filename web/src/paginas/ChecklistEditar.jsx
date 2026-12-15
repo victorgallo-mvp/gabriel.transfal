@@ -126,6 +126,7 @@ export default function ChecklistEditar() {
           <p className="suave pequeno">A data fica dentro de {mesExtenso(original.mes_ref)}. Para mudar de mês ou de cavalo, exclua e registre de novo.</p>
 
           <h2 className="rotulo-secao">Fotos, toque para trocar</h2>
+          {camera.origem}
           <div className="slots">
             {PADRAO.map((tipo) => {
               const foto = fotos.find((f) => f.tipo === tipo);
