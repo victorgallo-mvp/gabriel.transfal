@@ -1,6 +1,6 @@
 // Service worker: guarda a "casca" do app (HTML + JS + CSS) para abrir sem internet.
 // Nunca intercepta API nem fotos; os envios pendentes ficam na fila (IndexedDB) do próprio app.
-const CACHE = 'casca-v4';
+const CACHE = 'casca-v5';
 const CACHE_OCR = 'ocr-v1'; // leitura da data carimbada: arquivos grandes, não mudam a cada versão
 const FIXOS = ['/manifest.webmanifest', '/icone.svg', '/icone-192.png'];
 

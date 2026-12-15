@@ -1,3 +1,4 @@
+import { api } from './api.js';
 // Descobre quando uma foto escolhida da galeria foi tirada, sem internet:
 // 1) data gravada no arquivo pela câmera (EXIF); 2) data carimbada na imagem (lida no aparelho).
 
@@ -102,7 +103,7 @@ export function prepararLeitura() {
     .then(({ createWorker }) => createWorker('eng', 1, {
       workerPath: `${ONDE}/worker.min.js`, corePath: ONDE, langPath: ONDE, gzip: true, workerBlobURL: false,
     }))
-    .then(async (w) => { await w.setParameters({ tessedit_pageseg_mode: '11' }); return w; })
+    .then(async (w) => { await w.setParameters({ tessedit_pageseg_mode: '6' }); return w; })
     .catch((e) => { leitor = null; throw e; });
   clearTimeout(desligar);
   desligar = setTimeout(() => { leitor?.then((w) => w.terminate()).catch(() => {}); leitor = null; }, 180_000);
@@ -130,7 +131,7 @@ function faixa(fonte, y0, y1, modo) {
   const largura = fonte.naturalWidth ?? fonte.width;
   const altura = fonte.naturalHeight ?? fonte.height;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.min(2000, Math.max(1200, largura));
+  canvas.width = 2000; // carimbo pequeno (foto vinda do WhatsApp) precisa ser ampliado para ser lido
   canvas.height = Math.round(((y1 - y0) * altura * canvas.width) / largura);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(fonte, 0, y0 * altura, largura, (y1 - y0) * altura, 0, 0, canvas.width, canvas.height);
@@ -139,24 +140,26 @@ function faixa(fonte, y0, y1, modo) {
   const px = imagem.data;
   for (let i = 0; i < px.length; i += 4) {
     const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
-    // 'claro': letras brancas; 'cor': letras amarelas, laranjas ou vermelhas. Viram preto sobre branco.
-    const letra = modo === 'claro' ? Math.min(r, g, b) > 205 : r > 185 && b < 110 && r - b > 110;
+    // número: letras brancas (mais claras que o corte); 'cor': amarelas, laranjas ou vermelhas. Viram preto sobre branco.
+    const letra = modo === 'cor' ? r > 185 && b < 110 && r - b > 110 : Math.min(r, g, b) > modo;
     px[i] = px[i + 1] = px[i + 2] = letra ? 0 : 255;
   }
   ctx.putImageData(imagem, 0, 0);
   return canvas;
 }
 
-async function dataDoCarimbo(arquivo) {
+async function dataDoCarimbo(arquivo, lidos) {
   const fonte = await abrirImagem(arquivo);
   try {
     const w = await prepararLeitura();
     // carimbo costuma ficar no topo; se não achar, tenta o rodapé
-    for (const [y0, y1] of [[0, 0.2], [0.8, 1]]) {
+    for (const [y0, y1] of [[0, 0.1], [0, 0.22], [0.88, 1]]) {
       let soData = null; // achou o dia mas não a hora: tenta os outros tratamentos antes de aceitar
-      for (const modo of ['claro', 'original', 'cor']) {
+      // corte alto primeiro: separa a letra branca de fundo claro (céu, telhado)
+      for (const modo of [235, 205, 'cor', 'original']) {
         const { data } = await w.recognize(faixa(fonte, y0, y1, modo));
         const achada = dataNoTexto(data.text.replace(/\n/g, ' '));
+        lidos.push(data.text.trim().slice(0, 60));
         if (achada?.comHora) return achada;
         soData ??= achada;
       }
@@ -177,6 +180,16 @@ const limite = (promessa, ms) => Promise.race([promessa, new Promise((ok) => set
 export async function detectarData(arquivo) {
   const doArquivo = await dataDoArquivo(arquivo);
   if (doArquivo) return { quando: doArquivo, origem: 'arquivo' };
-  const doCarimbo = await limite(dataDoCarimbo(arquivo).catch(() => null), 25_000);
+  const lidos = [];
+  const inicio = Date.now();
+  let falha = null;
+  const doCarimbo = await limite(dataDoCarimbo(arquivo, lidos).catch((e) => { falha = String(e?.message ?? e); return null; }), 25_000);
+  if (!doCarimbo) {
+    // sem data: registra no log do servidor o que o aparelho leu, para ajustar a leitura
+    api('/api/diagnostico', {
+      metodo: 'POST',
+      corpo: { etapa: 'data-foto', mensagem: falha ?? 'sem data', ms: Date.now() - inicio, tamanho: arquivo.size, tipo: arquivo.type, online: navigator.onLine, lidos: lidos.slice(0, 8) },
+    }).catch(() => {});
+  }
   return doCarimbo ? { quando: doCarimbo, origem: 'carimbo' } : { quando: null, origem: null };
 }
