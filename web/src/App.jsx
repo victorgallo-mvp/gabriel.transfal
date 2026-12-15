@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { useSessao } from './sessao.jsx';
-import { pendentes, progressoFotos, sincronizar, useFila } from './fila.js';
+import { fotosPausadas, pendentes, progressoFotos, sincronizar, useFila } from './fila.js';
 import Login from './paginas/Login.jsx';
 import Vistoria from './paginas/Vistoria.jsx';
 import VistoriaFluxo from './paginas/VistoriaFluxo.jsx';
@@ -76,11 +76,13 @@ function Casca() {
       </nav>
       {(!online || fila.length > 0) && (
         <NavLink to={admin ? '/envios' : '#'} className={`faixa ${online ? 'faixa-fila' : 'faixa-offline'}`}
-          onClick={() => sincronizar()}>
+          onClick={() => sincronizar({ forcar: true })}>
           {!online && 'Sem internet. '}
           {fila.length === 0 && 'O que você registrar fica guardado e é enviado quando a conexão voltar.'}
           {fila.length > 0 && (online && progresso.total > 0
-            ? `Enviando fotos: ${progresso.enviadas} de ${progresso.total}. Mantenha o app aberto.`
+            ? (fotosPausadas()
+              ? `Sinal fraco: ${progresso.total - progresso.enviadas} fotos guardadas no aparelho. Toque para tentar enviar agora.`
+              : `Enviando fotos: ${progresso.enviadas} de ${progresso.total}. Mantenha o app aberto.`)
             : `${fila.length} ${fila.length === 1 ? 'registro guardado' : 'registros guardados'} no aparelho, aguardando envio.`)}
           {fila.length > 0 && progresso.total > 0 && (
             <span className="faixa-barra" aria-hidden="true"><span style={{ width: `${(100 * progresso.enviadas) / progresso.total}%` }} /></span>

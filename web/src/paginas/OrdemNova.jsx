@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDados } from '../dados.js';
-import { atualizar, sincronizarAgora } from '../fila.js';
+import { atualizar, sincronizarPorAte } from '../fila.js';
 import { buscaCavalo, mesAtual, novoId } from '../util.js';
 import { Aviso, FotosLocais, useCamera } from '../componentes/comuns.jsx';
 
@@ -28,7 +28,7 @@ export default function OrdemNova() {
       tipo: 'os_nova', finalizado: true, cavalo_id: cavalo.id, descricao: descricao.trim(),
       rotulo: `Nova OS · Frota ${cavalo.frota}`, fotos: fotos.map((f, i) => ({ ...f, n: i + 1 })),
     });
-    await sincronizarAgora();
+    await sincronizarPorAte(8000); // sinal fraco: a OS fica guardada e segue sozinha
     navegar('/os');
   };
 

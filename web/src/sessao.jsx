@@ -10,7 +10,8 @@ const guardado = () => {
 };
 
 export function ProvedorSessao({ children }) {
-  const [usuario, setUsuario] = useState(undefined); // undefined = carregando
+  // abre na hora com o último usuário guardado; a conferência com o servidor acontece por trás
+  const [usuario, setUsuario] = useState(() => guardado() ?? undefined); // undefined = carregando
 
   const definir = (u) => {
     if (u) localStorage.setItem(CHAVE, JSON.stringify(u));
@@ -23,6 +24,7 @@ export function ProvedorSessao({ children }) {
       .then((r) => definir(r.usuario))
       // sem internet, mantém o último usuário para o app continuar abrindo no pátio
       .catch((erro) => (erro.status === 401 ? definir(null) : setUsuario(guardado())));
+    // (sem sessão guardada e sem rede, cai na tela de login depois do limite de tempo)
     const expirou = () => definir(null);
     window.addEventListener('sessao-expirada', expirou);
     return () => window.removeEventListener('sessao-expirada', expirou);

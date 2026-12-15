@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { atualizar, pendentes, remover, sincronizarAgora, useFila } from '../fila.js';
+import { atualizar, pendentes, progressoFotos, remover, sincronizarAgora, useFila } from '../fila.js';
 import { dataHoraBR } from '../util.js';
 import { Aviso } from '../componentes/comuns.jsx';
 
 /** O que está guardado no aparelho esperando envio. */
 export default function Envios() {
-  const fila = pendentes(useFila());
+  const tarefas = useFila();
+  const fila = pendentes(tarefas);
+  const progresso = progressoFotos(tarefas);
+  const faltam = progresso.total - progresso.enviadas;
   const [enviando, setEnviando] = useState(false);
 
   const tentar = async () => {
@@ -23,6 +26,14 @@ export default function Envios() {
         {fila.length > 0 && <button className="botao botao-primario" onClick={tentar} disabled={enviando}>{enviando ? 'Enviando…' : 'Enviar agora'}</button>}
       </div>
       {!fila.length && <p className="vazio">Tudo enviado. Nada guardado no aparelho.</p>}
+      {fila.length > 0 && (
+        <Aviso tipo="info">
+          {faltam > 0
+            ? `${faltam} ${faltam === 1 ? 'foto' : 'fotos'} de ${fila.length} ${fila.length === 1 ? 'registro' : 'registros'} ainda ${faltam === 1 ? 'está' : 'estão'} só neste aparelho.`
+            : `${fila.length} ${fila.length === 1 ? 'registro aguarda' : 'registros aguardam'} envio.`}
+          {' '}Com internet boa (de preferência Wi‑Fi), toque em “Enviar agora” e mantenha o app aberto até esta lista esvaziar.
+        </Aviso>
+      )}
       <ul className="lista lista-cartoes">
         {fila.map((t) => {
           const enviadas = t.fotos.filter((f) => f.enviado).length;

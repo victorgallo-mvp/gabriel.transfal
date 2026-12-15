@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useDados } from '../dados.js';
 import { useSessao } from '../sessao.jsx';
-import { atualizar, obter, remover, sincronizarAgora, useFila } from '../fila.js';
+import { atualizar, obter, remover, sincronizarPorAte, useFila } from '../fila.js';
 import { dataHoraBR, diaBR, lerValor, moeda, novoId, numeroOS } from '../util.js';
 import { Aviso, Chip, FotosLocais, Miniaturas, useCamera } from '../componentes/comuns.jsx';
 
@@ -61,7 +61,7 @@ export default function OrdemDetalhe() {
       tipo: 'os_concluir', finalizado: true, os_id: o.id, valor: valorLido,
       rotulo: `Concluir ${numeroOS(o.numero)} · Frota ${o.frota}`, fotos: fotos.map((f, i) => ({ ...f, n: i + 1 })),
     });
-    await sincronizarAgora();
+    await sincronizarPorAte(8000);
     const resto = await obter(idTarefa);
     if (resto?.falha) {
       setFalha(resto.falha);

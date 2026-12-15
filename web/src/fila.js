@@ -6,26 +6,56 @@ import { api, erroTemporario } from './api.js';
 
 const BANCO = 'checklist-frota';
 const LOJA = 'tarefas';
+// As fotos em tamanho cheio ficam numa loja separada: a tela relê a lista de tarefas o tempo
+// todo, e com as fotos dentro isso eram dezenas de MB a cada leitura (o app ia ficando lento).
+const FOTOS = 'fotos';
 let bancoPromessa;
 
+const abrir = (versao, aoSubir) => new Promise((ok, falha) => {
+  const pedido = versao ? indexedDB.open(BANCO, versao) : indexedDB.open(BANCO);
+  pedido.onupgradeneeded = (e) => aoSubir?.(pedido.result, pedido.transaction, e.oldVersion);
+  pedido.onsuccess = () => { pedido.result.onversionchange = () => pedido.result.close(); ok(pedido.result); };
+  pedido.onerror = () => falha(pedido.error);
+});
+
+/** v1 -> v2: tira as fotos de dentro das tarefas, na mesma transação (ou muda tudo, ou nada). */
+function migrar(db, transacao, versaoAnterior) {
+  if (versaoAnterior < 1) db.createObjectStore(LOJA, { keyPath: 'id' });
+  if (versaoAnterior >= 2) return;
+  const fotos = db.createObjectStore(FOTOS, { keyPath: 'uid' });
+  if (versaoAnterior < 1) return;
+  transacao.objectStore(LOJA).openCursor().onsuccess = (e) => {
+    const cursor = e.target.result;
+    if (!cursor) return;
+    const tarefa = cursor.value;
+    let mudou = false;
+    for (const f of tarefa.fotos ?? []) {
+      if (!f.blob) continue;
+      f.uid ??= `m${Date.now()}${Math.random().toString(36).slice(2)}`;
+      fotos.put({ uid: f.uid, blob: f.blob });
+      delete f.blob;
+      mudou = true;
+    }
+    if (mudou) cursor.update(tarefa);
+    cursor.continue();
+  };
+}
+
 function banco() {
-  bancoPromessa ??= new Promise((ok, falha) => {
-    const pedido = indexedDB.open(BANCO, 1);
-    pedido.onupgradeneeded = () => pedido.result.createObjectStore(LOJA, { keyPath: 'id' });
-    pedido.onsuccess = () => ok(pedido.result);
-    pedido.onerror = () => falha(pedido.error);
-  });
+  // se a migração falhar (ex.: falta de espaço), segue no formato antigo em vez de travar a fila
+  bancoPromessa ??= abrir(2, migrar).catch(() => abrir());
   return bancoPromessa;
 }
 
 async function tx(modo, fn) {
   const db = await banco();
+  const lojas = db.objectStoreNames.contains(FOTOS) ? [LOJA, FOTOS] : [LOJA];
   return new Promise((ok, falha) => {
-    const t = db.transaction(LOJA, modo);
+    const t = db.transaction(lojas, modo);
     let resultado;
     t.oncomplete = () => ok(resultado);
     t.onerror = t.onabort = () => falha(t.error);
-    fn(t.objectStore(LOJA), (r) => { resultado = r; });
+    fn(t.objectStore(LOJA), (r) => { resultado = r; }, lojas.length > 1 ? t.objectStore(FOTOS) : null);
   });
 }
 
@@ -36,17 +66,38 @@ export const listar = () => tx('readonly', (loja, ok) => { loja.getAll().onsucce
 export const obter = (id) => tx('readonly', (loja, ok) => { loja.get(id).onsuccess = (e) => ok(e.target.result); });
 
 export async function remover(id) {
-  await tx('readwrite', (loja) => loja.delete(id));
+  await tx('readwrite', (loja, ok, fotos) => {
+    loja.get(id).onsuccess = (e) => {
+      for (const f of e.target.result?.fotos ?? []) fotos?.delete(f.uid);
+      loja.delete(id);
+    };
+  });
   avisar();
 }
 
+/** Bytes da foto em tamanho cheio (a miniatura fica na própria tarefa). */
+export const lerFoto = (foto) => (foto.blob
+  ? Promise.resolve(foto.blob) // formato antigo
+  : tx('readonly', (loja, ok, fotos) => {
+    if (fotos) fotos.get(foto.uid).onsuccess = (e) => ok(e.target.result?.blob ?? null);
+  }));
+
 /** Lê, altera e grava na mesma transação (a tela e o envio em segundo plano não se atropelam). */
 export async function atualizar(id, alterar, inicial) {
-  const resultado = await tx('readwrite', (loja, ok) => {
+  const resultado = await tx('readwrite', (loja, ok, fotos) => {
     loja.get(id).onsuccess = (e) => {
       const tarefa = e.target.result ?? (inicial ? { id, criado_em: Date.now(), fotos: [], ...inicial } : null);
       if (!tarefa) return ok(null);
+      const sobras = new Set((e.target.result?.fotos ?? []).map((f) => f.uid));
       alterar(tarefa);
+      tarefa.fotos = (tarefa.fotos ?? []).map((f) => {
+        sobras.delete(f.uid);
+        if (!fotos || !f.blob) return f;
+        const { blob, ...leve } = f; // foto nova: os bytes vão para a loja de fotos
+        fotos.put({ uid: f.uid, blob });
+        return leve;
+      });
+      for (const uid of sobras) fotos?.delete(uid); // foto removida ou refeita
       loja.put(tarefa);
       ok(tarefa);
     };
@@ -54,6 +105,8 @@ export async function atualizar(id, alterar, inicial) {
   avisar();
   return resultado;
 }
+
+const TEMPO_FOTO = 90_000; // sem limite, uma foto pendurada em sinal fraco travava a fila inteira
 
 export async function enviarArquivo(url, conteudo, tipo) {
   let corpo;
@@ -63,11 +116,17 @@ export async function enviarArquivo(url, conteudo, tipo) {
   } catch (e) {
     throw Object.assign(new Error(`Foto ilegível no aparelho (${e?.message || e})`), { rede: true, etapa: 'ler-foto' });
   }
+  if (!corpo) throw Object.assign(new Error('Foto não encontrada no aparelho'), { rede: true, etapa: 'ler-foto' });
   let resposta;
+  const controle = new AbortController();
+  const relogio = setTimeout(() => controle.abort(), TEMPO_FOTO);
   try {
-    resposta = await fetch(url, { method: 'PUT', headers: { 'Content-Type': tipo }, body: corpo });
+    resposta = await fetch(url, { method: 'PUT', headers: { 'Content-Type': tipo }, body: corpo, signal: controle.signal });
   } catch (e) {
-    throw Object.assign(new Error(`O armazenamento de fotos não respondeu (${e?.message || e})`), { rede: true, etapa: 'enviar-foto' });
+    const motivo = controle.signal.aborted ? 'sinal fraco, passou do tempo limite' : (e?.message || e);
+    throw Object.assign(new Error(`O armazenamento de fotos não respondeu (${motivo})`), { rede: true, etapa: 'enviar-foto' });
+  } finally {
+    clearTimeout(relogio);
   }
   // falha no storage é sempre tratada como temporária (URL expirada, instabilidade)
   if (!resposta.ok) throw Object.assign(new Error(`Falha no envio da foto (${resposta.status})`), { rede: true, etapa: 'enviar-foto' });
@@ -91,13 +150,18 @@ async function registrarTentativa(tarefa, erro) {
   }).catch(() => {});
 }
 
-const PARALELO = 3;
+const PARALELO = 2;
+// Sinal fraco: depois de uma foto que não sobe, as fotos esperam um pouco (os dados continuam indo).
+const PAUSA_FOTOS = 120_000;
+let fotosPausadasAte = 0;
+export const fotosPausadas = () => Date.now() < fotosPausadasAte;
 
 /**
  * Envia direto ao storage (URL assinada) as fotos ainda não enviadas, até 3 ao mesmo tempo.
  * Uma foto que falha não segura as outras; o primeiro erro volta em `erro`.
  */
 async function subirFotos(tarefa, contexto) {
+  if (fotosPausadas()) return { tarefa, erro: null };
   const faltam = tarefa.fotos.filter((f) => !f.enviado);
   let erro = null;
   const trabalhar = async () => {
@@ -106,7 +170,7 @@ async function subirFotos(tarefa, contexto) {
         const assinatura = await api('/api/uploads/presign', {
           metodo: 'POST', corpo: { ...contexto(foto), content_type: foto.content_type },
         });
-        await enviarArquivo(assinatura.url_envio, foto.blob, foto.content_type);
+        await enviarArquivo(assinatura.url_envio, await lerFoto(foto), foto.content_type);
         await enviarArquivo(assinatura.url_envio_thumb, foto.thumb, foto.content_type);
         const uid = foto.uid;
         await atualizar(tarefa.id, (t) => {
@@ -115,7 +179,8 @@ async function subirFotos(tarefa, contexto) {
         });
       } catch (e) {
         erro ??= e;
-        if (e.rede && !e.etapa) faltam.length = 0; // API fora do ar: não adianta insistir agora
+        if (e.etapa === 'enviar-foto') fotosPausadasAte = Date.now() + PAUSA_FOTOS;
+        if ((e.rede && !e.etapa) || e.etapa === 'enviar-foto') faltam.length = 0; // sem sinal: não adianta insistir agora
       }
     }
   };
@@ -144,7 +209,7 @@ const registrando = new Set();
  * As que já subiram vão junto; as outras o servidor fica aguardando.
  * Devolve a tarefa atualizada, ou null se ela terminou aqui.
  */
-export async function registrarChecklist(id) {
+export async function registrarChecklist(id, limite) {
   if (registrando.has(id)) return obter(id);
   registrando.add(id);
   try {
@@ -154,7 +219,7 @@ export async function registrarChecklist(id) {
     let resposta;
     try {
       resposta = await api('/api/checklists', {
-        metodo: 'POST',
+        metodo: 'POST', limite,
         corpo: {
           cavalo_id: t.cavalo_id, mes_ref: t.mes_ref, ...t.dados,
           fotos: t.fotos.map((f) => (enviadas.has(f.uid) ? paraApi(f) : { tipo: f.tipo, capturada_em: f.capturada_em })),
@@ -188,10 +253,12 @@ const processadores = {
       if (!atual) return true;
       if (!atual.checklist_id) return false; // outro ciclo está registrando
     }
+    // rascunho: as fotos só sobem depois de finalizar, para não disputar o sinal com a vistoria
+    if (!atual.finalizado) return false;
     const { tarefa: depois, erro } = await subirFotos(atual, (f) => ({
       contexto: 'checklist', cavalo_id: t.cavalo_id, mes_ref: t.mes_ref, tipo: f.tipo, n: f.n,
     }));
-    if (!depois?.checklist_id) { // rascunho: fotos já sobem, checklist ainda não
+    if (!depois?.checklist_id) {
       if (erro) throw erro;
       return false;
     }
@@ -248,8 +315,9 @@ async function manterTelaAcesa(ligar) {
 
 let rodando = null;
 
-/** Tenta enviar tudo que está pendente. Seguro chamar a qualquer momento. */
-export function sincronizar() {
+/** Tenta enviar tudo que está pendente. Seguro chamar a qualquer momento. forcar = ignora a pausa das fotos. */
+export function sincronizar({ forcar = false } = {}) {
+  if (forcar === true) fotosPausadasAte = 0;
   rodando ??= (async () => {
     let concluidas = 0;
     const tratar = async (tarefa, erro) => {
@@ -298,9 +366,9 @@ export function sincronizar() {
 }
 
 export function iniciarFila() {
-  window.addEventListener('online', sincronizar);
+  window.addEventListener('online', () => sincronizar({ forcar: true }));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
-  setInterval(sincronizar, 20_000);
+  setInterval(() => sincronizar(), 20_000);
   sincronizar();
   navigator.storage?.persist?.(); // pede ao navegador para não descartar a fila
 }
@@ -330,6 +398,9 @@ export const idChecklist = (cavaloId, mes) => `checklist:${cavaloId}:${mes}`;
 
 /** Para ações do usuário: espera um ciclo que com certeza enxergou a tarefa recém-gravada. */
 export async function sincronizarAgora() {
-  await sincronizar(); // pode ser um ciclo que já estava em andamento
-  return sincronizar();
+  await sincronizar({ forcar: true }); // pode ser um ciclo que já estava em andamento
+  return sincronizar({ forcar: true });
 }
+
+/** Para telas que só precisam dar uma chance ao envio, sem prender o usuário em sinal fraco. */
+export const sincronizarPorAte = (ms) => Promise.race([sincronizarAgora(), new Promise((ok) => setTimeout(ok, ms))]);

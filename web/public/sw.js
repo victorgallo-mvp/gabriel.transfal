@@ -1,6 +1,6 @@
 // Service worker: guarda a "casca" do app (HTML + JS + CSS) para abrir sem internet.
 // Nunca intercepta API nem fotos; os envios pendentes ficam na fila (IndexedDB) do próprio app.
-const CACHE = 'casca-v2';
+const CACHE = 'casca-v3';
 const FIXOS = ['/manifest.webmanifest', '/icone.svg', '/icone-192.png'];
 
 /** Guarda o index.html e todos os arquivos /assets/ que ele referencia. */
@@ -38,15 +38,16 @@ self.addEventListener('fetch', (evento) => {
   if (url.pathname.startsWith('/api') || url.pathname.startsWith('/_storage')) return;
 
   if (request.mode === 'navigate') {
-    // rede primeiro (pega versão nova e já guarda os arquivos dela); offline cai na casca guardada
+    // casca guardada primeiro: o app abre na hora, com ou sem sinal. A versão nova é
+    // baixada por trás e vale na próxima abertura. Sem nada guardado ainda, vai à rede.
     evento.respondWith((async () => {
-      try {
-        const resposta = await fetch(request);
-        evento.waitUntil(guardarCasca(resposta.clone()).catch(() => {}));
-        return resposta;
-      } catch {
-        return (await caches.match('/')) ?? Response.error();
+      const guardada = await caches.match('/');
+      const atualizar = fetch('/', { cache: 'no-store' }).then((r) => guardarCasca(r.clone()).then(() => r));
+      if (guardada) {
+        evento.waitUntil(atualizar.catch(() => {}));
+        return guardada;
       }
+      return atualizar.catch(() => Response.error());
     })());
     return;
   }

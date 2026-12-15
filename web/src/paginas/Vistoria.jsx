@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useDados } from '../dados.js';
+import { frotaGuardada, useDados } from '../dados.js';
 import { idChecklist, useFila } from '../fila.js';
 import { buscaCavalo, mesAtual, mesExtenso } from '../util.js';
 import { Atencao, Aviso, Chip, SeletorMes } from '../componentes/comuns.jsx';
@@ -9,7 +9,7 @@ export default function Vistoria() {
   const [mes, setMes] = useState(mesAtual());
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState('fazer');
-  const { dados, erro, carregando, offline } = useDados(`/api/cavalos?mes=${mes}`, { cache: true });
+  const { dados, erro, carregando, offline } = useDados(`/api/cavalos?mes=${mes}`, { cache: true, reserva: frotaGuardada });
   const fila = useFila();
 
   const cavalos = useMemo(() => (dados?.cavalos ?? []).filter((c) => c.ativo).map((c) => {

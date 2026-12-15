@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useDados } from '../dados.js';
+import { frotaGuardada, useDados } from '../dados.js';
 import { atualizar, idChecklist, obter, registrarChecklist, remover, resultados, sincronizar, useFila } from '../fila.js';
 import { NOME_FOTO, dataHoraBR, mesAtual, mesExtenso, novoId, numeroOS } from '../util.js';
 import { Atencao, Aviso, FotoLocal, FotosLocais, useCamera } from '../componentes/comuns.jsx';
@@ -23,7 +23,7 @@ export default function VistoriaFluxo() {
   const mes = params.get('mes') || mesAtual();
   const mesPassado = mes !== mesAtual();
   const navegar = useNavigate();
-  const { dados } = useDados(`/api/cavalos?mes=${mes}`, { cache: true });
+  const { dados } = useDados(`/api/cavalos?mes=${mes}`, { cache: true, reserva: frotaGuardada });
   const cavalo = dados?.cavalos.find((c) => c.id === cavaloId);
 
   const idTarefa = idChecklist(cavaloId, mes);
@@ -61,7 +61,6 @@ export default function VistoriaFluxo() {
         t.fotos = [...t.fotos.filter((f) => f.tipo !== alvo), nova];
       }
     }, base);
-    sincronizar(); // a foto já começa a subir em segundo plano
   });
 
   const escolher = (valor) => {
@@ -89,7 +88,7 @@ export default function VistoriaFluxo() {
     // dados primeiro: registra o checklist (e a OS) já; as fotos seguem subindo em segundo plano
     let resto;
     try {
-      resto = await registrarChecklist(idTarefa);
+      resto = await registrarChecklist(idTarefa, 6000); // sinal fraco: não prende a tela, fica guardado
     } catch (e) {
       if (e.status && ![401, 408, 429].includes(e.status) && e.status < 500) {
         // servidor recusou: volta a ser rascunho para corrigir

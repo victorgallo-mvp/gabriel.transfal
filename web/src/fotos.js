@@ -1,6 +1,7 @@
-// Compressão no aparelho antes do envio: 1920px no lado maior, WebP (JPEG onde o
-// navegador não gera WebP, ex.: iPhone), qualidade 0.8, mais uma miniatura de 300px.
-const QUALIDADE = 0.8;
+// Compressão no aparelho antes do envio: 1600px no lado maior, WebP (JPEG onde o
+// navegador não gera WebP, ex.: iPhone), qualidade 0.72, mais uma miniatura de 300px.
+const QUALIDADE = 0.72;
+const LADO_MAIOR = 1600; // ~300-400 KB por foto: sobe rápido em sinal fraco e sobra para o relatório
 
 async function carregar(arquivo) {
   try {
@@ -39,7 +40,7 @@ const exportar = (canvas, tipo) => new Promise((ok) => canvas.toBlob(ok, tipo, Q
 
 export async function prepararFoto(arquivo, corte) {
   const fonte = await carregar(arquivo);
-  const grande = desenhar(fonte, 1920, corte);
+  const grande = desenhar(fonte, LADO_MAIOR, corte);
   let blob = await exportar(grande, 'image/webp');
   if (!blob || blob.type !== 'image/webp') blob = await exportar(grande, 'image/jpeg');
   const thumb = await exportar(desenhar(fonte, 300, corte), blob.type);
