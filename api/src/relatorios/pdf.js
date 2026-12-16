@@ -231,7 +231,8 @@ export async function pdfChecklist(checklist, saida) {
   const buffers = await Promise.all(quadros.map((q) => imagem(q.foto?.r2_key, 1100)));
   const logo = existsSync(LOGO) ? LOGO : null;
   const estilo = SELO[checklist.situacao];
-  const primeira = checklist.fotos.reduce((m, f) => (m && m < f.capturada_em ? m : f.capturada_em), null);
+  // horário da inspeção: o da foto mais nova, a mesma que define a data do checklist
+  const primeira = checklist.fotos.reduce((m, f) => (m && m > f.capturada_em ? m : f.capturada_em), null);
 
   const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: `Check-list frota ${checklist.frota}` } });
   doc.pipe(saida);

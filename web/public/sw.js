@@ -1,7 +1,6 @@
 // Service worker: guarda a "casca" do app (HTML + JS + CSS) para abrir sem internet.
 // Nunca intercepta API nem fotos; os envios pendentes ficam na fila (IndexedDB) do próprio app.
-const CACHE = 'casca-v5';
-const CACHE_OCR = 'ocr-v1'; // leitura da data carimbada: arquivos grandes, não mudam a cada versão
+const CACHE = 'casca-v6';
 const FIXOS = ['/manifest.webmanifest', '/icone.svg', '/icone-192.png'];
 
 /** Guarda o index.html e todos os arquivos /assets/ que ele referencia. */
@@ -27,7 +26,7 @@ self.addEventListener('install', (evento) => {
 self.addEventListener('activate', (evento) => {
   evento.waitUntil((async () => {
     const nomes = await caches.keys();
-    await Promise.all(nomes.filter((n) => n !== CACHE && n !== CACHE_OCR).map((n) => caches.delete(n)));
+    await Promise.all(nomes.filter((n) => n !== CACHE).map((n) => caches.delete(n)));
     await self.clients.claim();
   })());
 });
@@ -60,7 +59,7 @@ self.addEventListener('fetch', (evento) => {
     const resposta = await fetch(request);
     if (resposta.ok) {
       const copia = resposta.clone();
-      evento.waitUntil(caches.open(url.pathname.startsWith('/ocr/') ? CACHE_OCR : CACHE).then((c) => c.put(url.pathname, copia)));
+      evento.waitUntil(caches.open(CACHE).then((c) => c.put(url.pathname, copia)));
     }
     return resposta;
   })());

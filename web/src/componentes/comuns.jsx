@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { STATUS, STATUS_OS } from '../util.js';
 import { comoBlob, prepararFoto } from '../fotos.js';
 import { Recorte } from './recorte.jsx';
-import { detectarData, prepararLeitura } from '../dataFoto.js';
+import { dataDoArquivo } from '../dataFoto.js';
 
 export const Chip = ({ status, os = false }) => (
   <span className={`chip chip-${status}`}>{(os ? STATUS_OS : STATUS)[status] ?? status}</span>
@@ -65,15 +65,19 @@ const paraCampo = (d) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
-const DE_ONDE = { arquivo: 'Data lida do arquivo da foto.', carimbo: 'Data lida do carimbo na imagem. Confira.' };
+const CHAVE_ULTIMA = 'foto:ultima-data';
+const DIAS_PLAUSIVEIS = 60; // foto mais antiga que isso (ou no futuro) precisa de confirmação
+const plausivel = (d) => d.getTime() <= Date.now() + 60_000 && Date.now() - d.getTime() < DIAS_PLAUSIVEIS * 86_400_000;
+const porExtenso = (d) => d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /**
  * Abre a câmera ou a galeria (a pessoa escolhe em `origem`), passa pelo recorte, comprime e
  * devolve { blob, thumb, content_type, capturada_em }. Foto da galeria leva a data em que foi
- * tirada: a gravada no arquivo ou a carimbada na imagem; a pessoa confere antes de usar.
- * Uso: const { abrir, campo, origem, daGaleria, processando, erro } = useCamera(aoCapturar)
+ * tirada: a gravada no arquivo pelo celular; sem ela (ou se parecer errada), a pessoa informa.
+ * `referencia` é a data das fotos que este registro já tem, oferecida como atalho.
+ * Uso: const { abrir, campo, origem, daGaleria, processando, erro } = useCamera(aoCapturar, { referencia })
  */
-export function useCamera(aoCapturar) {
+export function useCamera(aoCapturar, { referencia } = {}) {
   const refCamera = useRef(null);
   const refGaleria = useRef(null);
   const destino = useRef(null);
@@ -81,48 +85,65 @@ export function useCamera(aoCapturar) {
   const [processando, setProcessando] = useState(false);
   const [erro, setErro] = useState(null);
   const [escolhida, setEscolhida] = useState(null); // { arquivo, galeria }
-  const [data, setData] = useState(null); // { lendo, valor, origem } só para foto da galeria
+  const [data, setData] = useState(null); // { lendo, valor, nota, atalhos } só para foto da galeria
   const daGaleria = modo === 'galeria';
-
-  // deixa o leitor do carimbo pronto (e guardado no aparelho) enquanto há internet
-  useEffect(() => {
-    if (daGaleria && navigator.onLine) prepararLeitura().catch(() => {});
-  }, [daGaleria]);
 
   const trocar = (valor) => {
     setModo(valor);
     try { localStorage.setItem(CHAVE_ORIGEM, valor); } catch { /* segue sem lembrar */ }
   };
 
-  const aoEscolher = (galeria) => (evento) => {
+  const aoEscolher = (galeria) => async (evento) => {
     const arquivo = evento.target.files?.[0];
     evento.target.value = '';
     if (!arquivo) return;
     setErro(null);
     setEscolhida({ arquivo, galeria }); // abre a tela de recorte
     if (!galeria) return setData(null);
-    setData({ lendo: true, valor: '', origem: null });
-    detectarData(arquivo).then(({ quando, origem }) => {
-      // só preenche se a pessoa ainda não digitou e a foto na tela ainda é esta
-      setEscolhida((atual) => {
-        if (atual?.arquivo === arquivo) {
-          setData((d) => (d?.lendo ? { lendo: false, valor: paraCampo(quando ?? new Date()), origem } : d));
-        }
-        return atual;
-      });
+    setData({ lendo: true, valor: '', atalhos: [] });
+    const doArquivo = await dataDoArquivo(arquivo);
+    // atalhos de um toque: a data das outras fotos deste registro ou a última informada
+    let ultima = null;
+    try { ultima = localStorage.getItem(CHAVE_ULTIMA); } catch { /* sem atalho */ }
+    const atalhos = [];
+    const sugerir = (rotulo, quando) => {
+      const d = quando ? new Date(quando) : null;
+      if (d && !Number.isNaN(d.getTime()) && d.getTime() <= Date.now() && !atalhos.some((x) => x.valor === paraCampo(d))) {
+        atalhos.push({ rotulo: `${rotulo}: ${porExtenso(d)}`, valor: paraCampo(d) });
+      }
+    };
+    let proxima;
+    if (doArquivo && plausivel(doArquivo)) {
+      proxima = { lendo: false, valor: paraCampo(doArquivo), nota: 'Data gravada pelo celular no arquivo da foto.', atalhos };
+    } else {
+      if (doArquivo) sugerir('Usar a data do arquivo', doArquivo);
+      sugerir('Mesma das outras fotos', referencia);
+      sugerir('Última usada', ultima);
+      proxima = {
+        lendo: false, valor: '', atalhos,
+        nota: doArquivo
+          ? `O arquivo diz ${porExtenso(doArquivo)}, que não parece a data desta vistoria. Informe a data certa.`
+          : 'Esta foto não traz a data em que foi tirada. Informe a data.',
+      };
+    }
+    // só preenche se a foto na tela ainda é esta
+    setEscolhida((atual) => {
+      if (atual?.arquivo === arquivo) setData(proxima);
+      return atual;
     });
   };
 
   const usar = async (corte) => {
-    const { arquivo } = escolhida;
-    const quando = data?.valor ? new Date(data.valor) : new Date();
+    const { arquivo, galeria } = escolhida;
+    const quando = galeria ? new Date(data?.valor) : new Date();
     setEscolhida(null);
     setData(null);
     setProcessando(true);
     try {
+      if (Number.isNaN(quando.getTime()) || quando.getTime() > Date.now() + 60_000) throw new Error('Informe a data em que a foto foi tirada.');
       const foto = await prepararFoto(arquivo, corte);
-      const valida = !Number.isNaN(quando.getTime()) && quando.getTime() <= Date.now();
-      await aoCapturar({ ...foto, capturada_em: (valida ? quando : new Date()).toISOString() }, destino.current);
+      if (galeria) { try { localStorage.setItem(CHAVE_ULTIMA, quando.toISOString()); } catch { /* sem atalho na próxima */ } }
+      await aoCapturar({ ...foto, capturada_em: quando.toISOString() }, destino.current);
     } catch (e) {
       setErro(e.message || 'Não foi possível usar essa foto. Tente de novo.');
     } finally {
@@ -130,18 +151,19 @@ export function useCamera(aoCapturar) {
     }
   };
 
-  const campoData = data && (
-    <label className="recorte-data">
-      <span>Foto tirada em</span>
-      {data.lendo
-        ? <span className="recorte-data-lendo" role="status">Lendo a data da foto…</span>
-        : <input type="datetime-local" value={data.valor} max={paraCampo(new Date())}
-            onChange={(e) => setData({ lendo: false, valor: e.target.value, origem: 'manual' })} />}
-      {!data.lendo && (
-        <small>{DE_ONDE[data.origem] ?? (data.origem === 'manual' ? 'Data informada por você.' : 'Não achei data na foto: usei a de agora. Corrija se precisar.')}</small>
-      )}
-      {data.lendo && <button type="button" className="botao-texto" onClick={() => setData({ lendo: false, valor: paraCampo(new Date()), origem: 'manual' })}>Informar a data eu mesmo</button>}
-    </label>
+  const campoData = data && !data.lendo && (
+    <div className="recorte-data">
+      <label>
+        <span>Foto tirada em</span>
+        <input type="datetime-local" value={data.valor} max={paraCampo(new Date())}
+          onChange={(e) => setData({ ...data, valor: e.target.value, nota: 'Data informada por você.' })} />
+      </label>
+      <small>{data.nota}</small>
+      {!data.valor && data.atalhos.map((a) => (
+        <button key={a.valor} type="button" className="recorte-atalho"
+          onClick={() => setData({ ...data, valor: a.valor, nota: 'Confira a data antes de usar.' })}>{a.rotulo}</button>
+      ))}
+    </div>
   );
 
   return {
@@ -152,7 +174,7 @@ export function useCamera(aoCapturar) {
         <input ref={refGaleria} type="file" accept="image/*" hidden onChange={aoEscolher(true)} />
         {escolhida && (
           <Recorte arquivo={escolhida.arquivo} aoUsar={usar} aoCancelar={() => { setEscolhida(null); setData(null); }}
-            extra={campoData} ocupado={Boolean(data?.lendo)} />
+            extra={campoData} bloqueio={data && (data.lendo ? 'Lendo a data…' : !data.valor ? 'Informe a data' : null)} />
         )}
       </>
     ),

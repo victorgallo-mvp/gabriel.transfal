@@ -78,9 +78,9 @@ checklistsRouter.post('/', async (req, res) => {
     if (situacao === 'regular_obs') exigir(observacao, 'Informe a observação');
     if (situacao === 'regular') exigir(detalhes === 0, 'Checklist regular não leva fotos de detalhe');
 
-    // O checklist vale para o mês em que as fotos foram tiradas (não o de envio).
-    const primeira = Math.min(...fotos.map((f) => Date.parse(f.capturada_em)));
-    dataVistoria = dataSP(primeira);
+    // O checklist vale para o dia (e o mês) da foto mais nova, não o de envio.
+    const maisNova = Math.max(...fotos.map((f) => Date.parse(f.capturada_em)));
+    dataVistoria = dataSP(maisNova);
     exigir(dataVistoria <= hojeSP(), 'Data das fotos está no futuro');
     mesRef = dataVistoria.slice(0, 7);
   }

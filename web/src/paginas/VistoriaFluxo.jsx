@@ -49,6 +49,12 @@ export default function VistoriaFluxo() {
   const proxima = PADRAO.find((tipo) => !porTipo(tipo));
   const base = { tipo: 'checklist', cavalo_id: cavaloId, mes_ref: mes, rotulo: `Checklist frota ${cavalo?.frota ?? ''}` };
 
+  // o checklist leva a data da foto mais nova (foto da galeria pode ser de outro dia ou mês)
+  const maisNova = fotos.length ? new Date(Math.max(...fotos.map((f) => Date.parse(f.capturada_em)))) : null;
+  const diaSP = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const mesDasFotos = maisNova ? diaSP(maisNova).slice(0, 7) : null;
+  const diasDiferentes = new Set(fotos.map((f) => diaSP(f.capturada_em))).size > 1;
+
   const camera = useCamera(async (foto, alvo) => {
     await atualizar(idTarefa, (t) => {
       const nova = { ...foto, uid: novoId(), tipo: alvo, enviado: false };
@@ -61,12 +67,7 @@ export default function VistoriaFluxo() {
         t.fotos = [...t.fotos.filter((f) => f.tipo !== alvo), nova];
       }
     }, base);
-  });
-
-  // o checklist vale para o mês da foto mais antiga (foto da galeria pode ser de outro mês)
-  const mesDasFotos = fotos.length
-    ? new Date(Math.min(...fotos.map((f) => Date.parse(f.capturada_em)))).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7)
-    : null;
+  }, { referencia: maisNova?.toISOString() });
 
   const escolher = (valor) => {
     setSituacao(valor);
@@ -179,7 +180,10 @@ export default function VistoriaFluxo() {
           <h2 className="rotulo-secao">Fotos padronizadas, toque para registrar</h2>
           {camera.origem}
           {mesDasFotos && mesDasFotos !== mes && (
-            <Aviso tipo="alerta">As fotos são de {mesExtenso(mesDasFotos)}: o checklist será registrado nesse mês.</Aviso>
+            <Aviso tipo="alerta">A foto mais nova é de {mesExtenso(mesDasFotos)}: o checklist será registrado nesse mês.</Aviso>
+          )}
+          {diasDiferentes && (
+            <Aviso tipo="alerta">As fotos são de dias diferentes. A data do checklist será a da mais nova: {dataHoraBR(maisNova).slice(0, 10)}.</Aviso>
           )}
           <div className="slots">
             {PADRAO.map((tipo) => {
