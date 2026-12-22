@@ -66,13 +66,12 @@ const paraCampo = (d) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 const CHAVE_ULTIMA = 'foto:ultima-data';
-const hojeLocal = () => new Date().toDateString();
-/** Data informada na primeira foto do lote de hoje: vale para as fotos seguintes que não trazem data. */
+/** Data informada uma vez: vale para todas as fotos seguintes sem data própria, até a pessoa trocar. */
 const lerLote = () => {
   try {
-    const { valor, definidaEm } = JSON.parse(localStorage.getItem(CHAVE_ULTIMA)) ?? {};
+    const { valor } = JSON.parse(localStorage.getItem(CHAVE_ULTIMA)) ?? {};
     const d = new Date(valor);
-    return Number.isNaN(d.getTime()) ? null : { quando: d, deHoje: definidaEm === hojeLocal() };
+    return Number.isNaN(d.getTime()) ? null : { quando: d };
   } catch { return null; }
 };
 const DIAS_PLAUSIVEIS = 60; // foto mais antiga que isso (ou no futuro) precisa de confirmação
@@ -124,13 +123,12 @@ export function useCamera(aoCapturar, { referencia } = {}) {
     let proxima;
     if (doArquivo && plausivel(doArquivo)) {
       proxima = { lendo: false, valor: paraCampo(doArquivo), nota: 'Data gravada pelo celular no arquivo da foto.', atalhos, doArquivo: true };
-    } else if (loteAtual?.deHoje) {
-      // já informou a data numa foto de hoje: vale para esta também, sem perguntar de novo
-      proxima = { lendo: false, valor: paraCampo(loteAtual.quando), atalhos, nota: 'Mesma data que você informou antes. Se esta foto for de outro dia, troque aqui: a nova data passa a valer para as próximas.' };
+    } else if (loteAtual) {
+      // já informou a data uma vez: vale para esta também, sem perguntar de novo
+      proxima = { lendo: false, valor: paraCampo(loteAtual.quando), atalhos, nota: 'Data que você informou. Para mudar, troque aqui: a nova passa a valer para as próximas fotos.' };
     } else {
       if (doArquivo) sugerir('Usar a data do arquivo', doArquivo);
       sugerir('Mesma das outras fotos', referencia);
-      sugerir('Última usada', loteAtual?.quando);
       proxima = {
         lendo: false, valor: '', atalhos,
         nota: doArquivo
@@ -156,7 +154,7 @@ export function useCamera(aoCapturar, { referencia } = {}) {
       if (Number.isNaN(quando.getTime()) || quando.getTime() > Date.now() + 60_000) throw new Error('Informe a data em que a foto foi tirada.');
       const foto = await prepararFoto(arquivo, corte);
       if (informada) {
-        try { localStorage.setItem(CHAVE_ULTIMA, JSON.stringify({ valor: quando.toISOString(), definidaEm: hojeLocal() })); } catch { /* pergunta de novo na próxima */ }
+        try { localStorage.setItem(CHAVE_ULTIMA, JSON.stringify({ valor: quando.toISOString() })); } catch { /* pergunta de novo na próxima */ }
         setLote(lerLote());
       }
       await aoCapturar({ ...foto, capturada_em: quando.toISOString() }, destino.current);
@@ -203,9 +201,9 @@ export function useCamera(aoCapturar, { referencia } = {}) {
           ))}
         </div>
         {daGaleria && (
-          <p className="origem-nota suave pequeno">{lote?.deHoje
-            ? `Fotos sem data própria entram como ${porExtenso(lote.quando)}. Para trocar, mude a data ao escolher a próxima foto.`
-            : 'Na primeira foto sem data o app pede a data uma vez; ela vale para as seguintes.'}</p>
+          <p className="origem-nota suave pequeno">{lote
+            ? `Data das fotos: ${porExtenso(lote.quando)}. Para trocar, mude a data ao escolher uma foto.`
+            : 'Na primeira foto o app pede a data uma vez; ela vale para todas as seguintes.'}</p>
         )}
       </>
     ),
