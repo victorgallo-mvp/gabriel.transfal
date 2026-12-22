@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useSessao } from './sessao.jsx';
 import { fotosPausadas, pendentes, progressoFotos, sincronizar, useFila } from './fila.js';
 import Login from './paginas/Login.jsx';
@@ -16,6 +16,7 @@ import ChecklistEditar from './paginas/ChecklistEditar.jsx';
 import Envios from './paginas/Envios.jsx';
 import Indicadores from './paginas/Indicadores.jsx';
 import { VisorArquivo } from './componentes/arquivo.jsx';
+import { aplicarVersaoNova } from './versao.js';
 
 const Icone = ({ d }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9"
@@ -98,6 +99,8 @@ const SoAdmin = () => (useSessao().admin ? <Outlet /> : <Navigate to="/painel" r
 
 export default function App() {
   const { usuario, admin } = useSessao();
+  const { pathname } = useLocation();
+  useEffect(() => { aplicarVersaoNova(); }, [pathname]); // versão nova entra ao sair de uma tela de trabalho
   if (usuario === undefined) return <div className="carregando-tela">Carregando…</div>;
   if (!usuario) return <Login />;
   return (

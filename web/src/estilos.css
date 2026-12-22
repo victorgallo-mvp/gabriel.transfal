@@ -359,6 +359,8 @@ a.os-gerada:hover { border-color: var(--verde); }
 .recorte-data small { font-weight: 400; color: #c9c9c9; }
 .recorte:has(.recorte-data) .recorte-quadro img { max-height: calc(100dvh - 22rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .origem-foto { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 0 0 0.8rem; border-radius: 12px; background: #ececec; }
+.origem-foto:has(+ .origem-nota) { margin-bottom: 0.35rem; }
+.origem-nota { margin: 0 0 0.8rem; }
 .origem-foto button { min-height: 40px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-weight: 600; color: #555; cursor: pointer; }
 .origem-foto button.ativo { background: #fff; color: #0a0a0a; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
 .recorte-base { display: grid; grid-template-columns: 1fr 1.4fr; gap: 0.6rem; padding: 0.7rem 0.9rem calc(0.8rem + env(safe-area-inset-bottom)); }

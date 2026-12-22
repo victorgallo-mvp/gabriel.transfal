@@ -66,6 +66,15 @@ const paraCampo = (d) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 const CHAVE_ULTIMA = 'foto:ultima-data';
+const hojeLocal = () => new Date().toDateString();
+/** Data informada na primeira foto do lote de hoje: vale para as fotos seguintes que não trazem data. */
+const lerLote = () => {
+  try {
+    const { valor, definidaEm } = JSON.parse(localStorage.getItem(CHAVE_ULTIMA)) ?? {};
+    const d = new Date(valor);
+    return Number.isNaN(d.getTime()) ? null : { quando: d, deHoje: definidaEm === hojeLocal() };
+  } catch { return null; }
+};
 const DIAS_PLAUSIVEIS = 60; // foto mais antiga que isso (ou no futuro) precisa de confirmação
 const plausivel = (d) => d.getTime() <= Date.now() + 60_000 && Date.now() - d.getTime() < DIAS_PLAUSIVEIS * 86_400_000;
 const porExtenso = (d) => d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -87,6 +96,7 @@ export function useCamera(aoCapturar, { referencia } = {}) {
   const [escolhida, setEscolhida] = useState(null); // { arquivo, galeria }
   const [data, setData] = useState(null); // { lendo, valor, nota, atalhos } só para foto da galeria
   const daGaleria = modo === 'galeria';
+  const [lote, setLote] = useState(lerLote);
 
   const trocar = (valor) => {
     setModo(valor);
@@ -103,8 +113,7 @@ export function useCamera(aoCapturar, { referencia } = {}) {
     setData({ lendo: true, valor: '', atalhos: [] });
     const doArquivo = await dataDoArquivo(arquivo);
     // atalhos de um toque: a data das outras fotos deste registro ou a última informada
-    let ultima = null;
-    try { ultima = localStorage.getItem(CHAVE_ULTIMA); } catch { /* sem atalho */ }
+    const loteAtual = lerLote();
     const atalhos = [];
     const sugerir = (rotulo, quando) => {
       const d = quando ? new Date(quando) : null;
@@ -114,16 +123,19 @@ export function useCamera(aoCapturar, { referencia } = {}) {
     };
     let proxima;
     if (doArquivo && plausivel(doArquivo)) {
-      proxima = { lendo: false, valor: paraCampo(doArquivo), nota: 'Data gravada pelo celular no arquivo da foto.', atalhos };
+      proxima = { lendo: false, valor: paraCampo(doArquivo), nota: 'Data gravada pelo celular no arquivo da foto.', atalhos, doArquivo: true };
+    } else if (loteAtual?.deHoje) {
+      // já informou a data numa foto de hoje: vale para esta também, sem perguntar de novo
+      proxima = { lendo: false, valor: paraCampo(loteAtual.quando), atalhos, nota: 'Mesma data que você informou antes. Se esta foto for de outro dia, troque aqui: a nova data passa a valer para as próximas.' };
     } else {
       if (doArquivo) sugerir('Usar a data do arquivo', doArquivo);
       sugerir('Mesma das outras fotos', referencia);
-      sugerir('Última usada', ultima);
+      sugerir('Última usada', loteAtual?.quando);
       proxima = {
         lendo: false, valor: '', atalhos,
         nota: doArquivo
           ? `O arquivo diz ${porExtenso(doArquivo)}, que não parece a data desta vistoria. Informe a data certa.`
-          : 'Esta foto não traz a data em que foi tirada. Informe a data.',
+          : 'Esta foto não traz a data em que foi tirada. Informe a data: ela vale para as próximas fotos também.',
       };
     }
     // só preenche se a foto na tela ainda é esta
@@ -136,13 +148,17 @@ export function useCamera(aoCapturar, { referencia } = {}) {
   const usar = async (corte) => {
     const { arquivo, galeria } = escolhida;
     const quando = galeria ? new Date(data?.valor) : new Date();
+    const informada = galeria && !data?.doArquivo; // data digitada ou confirmada pela pessoa
     setEscolhida(null);
     setData(null);
     setProcessando(true);
     try {
       if (Number.isNaN(quando.getTime()) || quando.getTime() > Date.now() + 60_000) throw new Error('Informe a data em que a foto foi tirada.');
       const foto = await prepararFoto(arquivo, corte);
-      if (galeria) { try { localStorage.setItem(CHAVE_ULTIMA, quando.toISOString()); } catch { /* sem atalho na próxima */ } }
+      if (informada) {
+        try { localStorage.setItem(CHAVE_ULTIMA, JSON.stringify({ valor: quando.toISOString(), definidaEm: hojeLocal() })); } catch { /* pergunta de novo na próxima */ }
+        setLote(lerLote());
+      }
       await aoCapturar({ ...foto, capturada_em: quando.toISOString() }, destino.current);
     } catch (e) {
       setErro(e.message || 'Não foi possível usar essa foto. Tente de novo.');
@@ -156,12 +172,12 @@ export function useCamera(aoCapturar, { referencia } = {}) {
       <label>
         <span>Foto tirada em</span>
         <input type="datetime-local" value={data.valor} max={paraCampo(new Date())}
-          onChange={(e) => setData({ ...data, valor: e.target.value, nota: 'Data informada por você.' })} />
+          onChange={(e) => setData({ ...data, valor: e.target.value, doArquivo: false, nota: 'Data informada por você. Vale para as próximas fotos sem data.' })} />
       </label>
       <small>{data.nota}</small>
       {!data.valor && data.atalhos.map((a) => (
         <button key={a.valor} type="button" className="recorte-atalho"
-          onClick={() => setData({ ...data, valor: a.valor, nota: 'Confira a data antes de usar.' })}>{a.rotulo}</button>
+          onClick={() => setData({ ...data, valor: a.valor, doArquivo: false, nota: 'Confira a data antes de usar. Ela vale para as próximas fotos sem data.' })}>{a.rotulo}</button>
       ))}
     </div>
   );
@@ -179,12 +195,19 @@ export function useCamera(aoCapturar, { referencia } = {}) {
       </>
     ),
     origem: (
-      <div className="origem-foto" role="radiogroup" aria-label="De onde vêm as fotos">
-        {[['camera', 'Câmera'], ['galeria', 'Galeria']].map(([valor, nome]) => (
-          <button key={valor} type="button" role="radio" aria-checked={modo === valor}
-            className={modo === valor ? 'ativo' : ''} onClick={() => trocar(valor)}>{nome}</button>
-        ))}
-      </div>
+      <>
+        <div className="origem-foto" role="radiogroup" aria-label="De onde vêm as fotos">
+          {[['camera', 'Câmera'], ['galeria', 'Galeria']].map(([valor, nome]) => (
+            <button key={valor} type="button" role="radio" aria-checked={modo === valor}
+              className={modo === valor ? 'ativo' : ''} onClick={() => trocar(valor)}>{nome}</button>
+          ))}
+        </div>
+        {daGaleria && (
+          <p className="origem-nota suave pequeno">{lote?.deHoje
+            ? `Fotos sem data própria entram como ${porExtenso(lote.quando)}. Para trocar, mude a data ao escolher a próxima foto.`
+            : 'Na primeira foto sem data o app pede a data uma vez; ela vale para as seguintes.'}</p>
+        )}
+      </>
     ),
     daGaleria,
     processando,
