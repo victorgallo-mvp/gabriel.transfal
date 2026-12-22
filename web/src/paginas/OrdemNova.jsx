@@ -19,7 +19,7 @@ export default function OrdemNova() {
   const cavalo = cavalos.find((c) => c.id === cavaloId);
   const sugestoes = busca.trim() ? cavalos.filter((c) => buscaCavalo(c, busca)).slice(0, 6) : [];
 
-  const camera = useCamera(async (foto) => setFotos((f) => [...f, { ...foto, uid: novoId(), momento: 'antes', enviado: false }]));
+  const camera = useCamera(async (foto) => setFotos((f) => [...f, { ...foto, uid: novoId(), momento: 'antes', enviado: false }]), { referencia: fotos.at(-1)?.capturada_em });
 
   const salvar = async () => {
     setSalvando(true);

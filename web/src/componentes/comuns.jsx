@@ -65,15 +65,6 @@ const paraCampo = (d) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
-const CHAVE_ULTIMA = 'foto:ultima-data';
-/** Data informada uma vez: vale para todas as fotos seguintes sem data própria, até a pessoa trocar. */
-const lerLote = () => {
-  try {
-    const { valor } = JSON.parse(localStorage.getItem(CHAVE_ULTIMA)) ?? {};
-    const d = new Date(valor);
-    return Number.isNaN(d.getTime()) ? null : { quando: d };
-  } catch { return null; }
-};
 const DIAS_PLAUSIVEIS = 60; // foto mais antiga que isso (ou no futuro) precisa de confirmação
 const plausivel = (d) => d.getTime() <= Date.now() + 60_000 && Date.now() - d.getTime() < DIAS_PLAUSIVEIS * 86_400_000;
 const porExtenso = (d) => d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -82,7 +73,8 @@ const porExtenso = (d) => d.toLocaleString('pt-BR', { day: '2-digit', month: '2-
  * Abre a câmera ou a galeria (a pessoa escolhe em `origem`), passa pelo recorte, comprime e
  * devolve { blob, thumb, content_type, capturada_em }. Foto da galeria leva a data em que foi
  * tirada: a gravada no arquivo pelo celular; sem ela (ou se parecer errada), a pessoa informa.
- * `referencia` é a data das fotos que este registro já tem, oferecida como atalho.
+ * `referencia` é a data das fotos que este registro (cavalo/OS) já tem: a pessoa informa a data
+ * uma vez, na primeira foto, e as demais fotos do mesmo registro entram com ela sem perguntar.
  * Uso: const { abrir, campo, origem, daGaleria, processando, erro } = useCamera(aoCapturar, { referencia })
  */
 export function useCamera(aoCapturar, { referencia } = {}) {
@@ -95,7 +87,6 @@ export function useCamera(aoCapturar, { referencia } = {}) {
   const [escolhida, setEscolhida] = useState(null); // { arquivo, galeria }
   const [data, setData] = useState(null); // { lendo, valor, nota, atalhos } só para foto da galeria
   const daGaleria = modo === 'galeria';
-  const [lote, setLote] = useState(lerLote);
 
   const trocar = (valor) => {
     setModo(valor);
@@ -111,8 +102,7 @@ export function useCamera(aoCapturar, { referencia } = {}) {
     if (!galeria) return setData(null);
     setData({ lendo: true, valor: '', atalhos: [] });
     const doArquivo = await dataDoArquivo(arquivo);
-    // atalhos de um toque: a data das outras fotos deste registro ou a última informada
-    const loteAtual = lerLote();
+    // atalho de um toque, quando o arquivo traz uma data que parece antiga
     const atalhos = [];
     const sugerir = (rotulo, quando) => {
       const d = quando ? new Date(quando) : null;
@@ -120,20 +110,20 @@ export function useCamera(aoCapturar, { referencia } = {}) {
         atalhos.push({ rotulo: `${rotulo}: ${porExtenso(d)}`, valor: paraCampo(d) });
       }
     };
+    const daReferencia = referencia && !Number.isNaN(new Date(referencia).getTime()) ? new Date(referencia) : null;
     let proxima;
     if (doArquivo && plausivel(doArquivo)) {
       proxima = { lendo: false, valor: paraCampo(doArquivo), nota: 'Data gravada pelo celular no arquivo da foto.', atalhos, doArquivo: true };
-    } else if (loteAtual) {
-      // já informou a data uma vez: vale para esta também, sem perguntar de novo
-      proxima = { lendo: false, valor: paraCampo(loteAtual.quando), atalhos, nota: 'Data que você informou. Para mudar, troque aqui: a nova passa a valer para as próximas fotos.' };
+    } else if (daReferencia) {
+      // este cavalo já tem foto com data: vale a mesma, sem perguntar de novo
+      proxima = { lendo: false, valor: paraCampo(daReferencia), atalhos, nota: 'Mesma data das outras fotos deste registro.' };
     } else {
       if (doArquivo) sugerir('Usar a data do arquivo', doArquivo);
-      sugerir('Mesma das outras fotos', referencia);
       proxima = {
         lendo: false, valor: '', atalhos,
         nota: doArquivo
           ? `O arquivo diz ${porExtenso(doArquivo)}, que não parece a data desta vistoria. Informe a data certa.`
-          : 'Esta foto não traz a data em que foi tirada. Informe a data: ela vale para as próximas fotos também.',
+          : 'Informe a data em que as fotos foram tiradas. Ela vale para as outras fotos deste registro.',
       };
     }
     // só preenche se a foto na tela ainda é esta
@@ -146,17 +136,12 @@ export function useCamera(aoCapturar, { referencia } = {}) {
   const usar = async (corte) => {
     const { arquivo, galeria } = escolhida;
     const quando = galeria ? new Date(data?.valor) : new Date();
-    const informada = galeria && !data?.doArquivo; // data digitada ou confirmada pela pessoa
     setEscolhida(null);
     setData(null);
     setProcessando(true);
     try {
       if (Number.isNaN(quando.getTime()) || quando.getTime() > Date.now() + 60_000) throw new Error('Informe a data em que a foto foi tirada.');
       const foto = await prepararFoto(arquivo, corte);
-      if (informada) {
-        try { localStorage.setItem(CHAVE_ULTIMA, JSON.stringify({ valor: quando.toISOString() })); } catch { /* pergunta de novo na próxima */ }
-        setLote(lerLote());
-      }
       await aoCapturar({ ...foto, capturada_em: quando.toISOString() }, destino.current);
     } catch (e) {
       setErro(e.message || 'Não foi possível usar essa foto. Tente de novo.');
@@ -170,12 +155,12 @@ export function useCamera(aoCapturar, { referencia } = {}) {
       <label>
         <span>Foto tirada em</span>
         <input type="datetime-local" value={data.valor} max={paraCampo(new Date())}
-          onChange={(e) => setData({ ...data, valor: e.target.value, doArquivo: false, nota: 'Data informada por você. Vale para as próximas fotos sem data.' })} />
+          onChange={(e) => setData({ ...data, valor: e.target.value, doArquivo: false, nota: 'Data informada por você.' })} />
       </label>
       <small>{data.nota}</small>
       {!data.valor && data.atalhos.map((a) => (
         <button key={a.valor} type="button" className="recorte-atalho"
-          onClick={() => setData({ ...data, valor: a.valor, doArquivo: false, nota: 'Confira a data antes de usar. Ela vale para as próximas fotos sem data.' })}>{a.rotulo}</button>
+          onClick={() => setData({ ...data, valor: a.valor, doArquivo: false, nota: 'Confira a data antes de usar.' })}>{a.rotulo}</button>
       ))}
     </div>
   );
@@ -201,9 +186,7 @@ export function useCamera(aoCapturar, { referencia } = {}) {
           ))}
         </div>
         {daGaleria && (
-          <p className="origem-nota suave pequeno">{lote
-            ? `Data das fotos: ${porExtenso(lote.quando)}. Para trocar, mude a data ao escolher uma foto.`
-            : 'Na primeira foto o app pede a data uma vez; ela vale para todas as seguintes.'}</p>
+          <p className="origem-nota suave pequeno">O app pede a data uma vez por cavalo, na primeira foto; as outras fotos dele entram com a mesma data.</p>
         )}
       </>
     ),

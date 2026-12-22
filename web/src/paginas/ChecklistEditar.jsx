@@ -36,7 +36,7 @@ export default function ChecklistEditar() {
   const camera = useCamera((foto, tipo) => {
     const nova = { ...foto, tipo, uid: novoId(), nova: true };
     setFotos((atuais) => (tipo === 'detalhe' ? [...atuais, nova] : [...atuais.filter((f) => f.tipo !== tipo), nova]));
-  });
+  }, { referencia: fotos.at(-1)?.capturada_em });
 
   if (!original) return <div className="pagina"><Aviso>{erro}</Aviso>{!erro && <p className="suave">Carregando…</p>}</div>;
 

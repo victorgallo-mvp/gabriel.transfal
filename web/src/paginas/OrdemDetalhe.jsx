@@ -18,7 +18,7 @@ export default function OrdemDetalhe() {
   const [fotos, setFotos] = useState([]);
   const [ocupado, setOcupado] = useState(false);
   const [falha, setFalha] = useState(null);
-  const camera = useCamera(async (foto) => setFotos((f) => [...f, { ...foto, uid: novoId(), momento: 'depois', enviado: false }]));
+  const camera = useCamera(async (foto) => setFotos((f) => [...f, { ...foto, uid: novoId(), momento: 'depois', enviado: false }]), { referencia: fotos.at(-1)?.capturada_em });
 
   if (erro && !dados) return <div className="pagina"><Aviso>{erro}</Aviso></div>;
   if (!dados) return <div className="pagina"><p className="suave">Carregando…</p></div>;
